@@ -1,6 +1,8 @@
-// Read-only view of the zones for other mods (server side). Check #ifdef PSIZONE before using it:
+// The zones for other mods (server side). Check #ifdef PSIZONE before using it:
 //   array<ref PsiZoneApiZone> zones = new array<ref PsiZoneApiZone>();
 //   PsiZoneApi.GetZones(zones);
+//   PsiZoneApi.SetZone(id, radius, strength, "admin name");   PsiZoneApi.RemoveZone(id, "admin name");
+// Changes act at once for everybody and persistent zones are written to zones.json.
 class PsiZoneApiZone
 {
 	int Id;
@@ -61,5 +63,54 @@ class PsiZoneApi
 			}
 			result.Insert(a);
 		}
+	}
+
+	// radius / strength of a zone; a value <= 0 keeps the old one. "" = ok, else the reason in Russian
+	static string SetZone(int id, float radius, float strength, string who)
+	{
+		if (!IsRunning())
+			return "мод PsiZone не запущен";
+		PsiZone_Server srv = PsiZone_Server.Get();
+		PsiZoneData z = srv.ById(id);
+		if (!z)
+			return "зона #" + id + " не найдена";
+		if (radius > 0)
+		{
+			z.Radius = Math.Clamp(radius, 1, 20000);
+			// no new growth: the zone simply takes the new size
+			z.m_GrowSeconds = 0;
+		}
+		if (strength > 0)
+			z.Strength = Math.Clamp(strength, 0.01, 100);
+		srv.ZoneChanged(z);
+		srv.Log(who + " changed zone: " + z.Describe(srv.Now()));
+		return "";
+	}
+
+	static string SetEnabled(int id, bool enabled, string who)
+	{
+		if (!IsRunning())
+			return "мод PsiZone не запущен";
+		PsiZone_Server srv = PsiZone_Server.Get();
+		PsiZoneData z = srv.ById(id);
+		if (!z)
+			return "зона #" + id + " не найдена";
+		z.Enabled = enabled;
+		srv.ZoneChanged(z);
+		srv.Log(who + " switched zone: " + z.Describe(srv.Now()));
+		return "";
+	}
+
+	static string RemoveZone(int id, string who)
+	{
+		if (!IsRunning())
+			return "мод PsiZone не запущен";
+		PsiZone_Server srv = PsiZone_Server.Get();
+		PsiZoneData z = srv.ById(id);
+		if (!z)
+			return "зона #" + id + " не найдена";
+		srv.Log(who + " removes zone #" + id);
+		srv.RemoveZone(z);
+		return "";
 	}
 };

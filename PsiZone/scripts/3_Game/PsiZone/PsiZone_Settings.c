@@ -32,13 +32,23 @@ class PsiZoneSettings
 	float DamageMinPerSecond = 0.15;    // health per second right above DamageStartLevel
 	float DamageMaxPerSecond = 3.0;     // health per second at level 100 (100 hp = about half a minute)
 	float DamageCurve = 2.0;            // 1 = linear, 2 = slow at first, fast near 100
+	bool PsiCanKill = false;            // false: psi (level and phantoms) never takes health below MinHealth
+	float MinHealth = 15;
+
+	// ---- stamina: its maximum shrinks with the level ----
+	float StaminaLossAtMax = 0.75;      // at level 100 only 25 % of the stamina is left
 
 	// ---- shock by the accumulated level (vanilla: unconscious at shock <= 25, awake again from 50) ----
 	float ShockStartLevel = 15;         // below this level psi gives no shock
 	float ShockBeforeKnockout = 70;     // shock right below KnockoutLevel (health of shock 100 - 70 = 30: blurred, still awake)
-	float KnockoutLevel = 95;           // at this level the player falls unconscious (and the damage finishes him)
+	float KnockoutLevel = 95;           // at this level the player falls unconscious and is held so
 	float ShockPerSecond = 8;           // how fast the shock follows the level
 	float TabletsShock = 50;            // the tablets set the shock to exactly this (up or down)
+	// above KnockoutLevel: unconscious for KnockoutHold seconds, then awake for KnockoutRelease, again and again
+	float KnockoutHoldMin = 25;
+	float KnockoutHoldMax = 45;
+	float KnockoutReleaseMin = 4;
+	float KnockoutReleaseMax = 8;
 
 	// ---- protection ----
 	ref array<ref PsiZoneProtection> Protection;
@@ -66,6 +76,8 @@ class PsiZoneSettings
 	// PhantomMode 0: local models moved by the script
 	ref array<string> PhantomModels;
 	string PhantomParticle = "contaminated_area_gas_around_tiny"; // green mist on the phantom, "" = none
+	bool PhantomTranslucent = true;     // the phantom infected is drawn half transparent (its victim sees it so)
+	string PhantomGhostTexture = "#(argb,8,8,3)color(0.55,0.62,0.55,0.35,ca)"; // texture of the translucent body (alpha = opacity)
 
 	// ---- client look ----
 	string FogParticle = "DFRP_FOG_50M_A8_SLOW"; // fog around the player in a zone; needs DFRP_Tuman.pbo, else ignored
@@ -89,10 +101,7 @@ class PsiZoneSettings
 		if (!PhantomZombies)
 		{
 			PhantomZombies = new array<string>();
-			PhantomZombies.Insert("PsiPhantom_Zombie");
-			PhantomZombies.Insert("PsiPhantom_Zombie_Black");
-			PhantomZombies.Insert("PsiPhantom_Zombie_Green");
-			PhantomZombies.Insert("PsiPhantom_Zombie_Red");
+			PhantomZombies.Insert("PsiPhantom_Mummy");
 		}
 		if (!PhantomModels)
 		{
@@ -133,6 +142,16 @@ class PsiZoneSettings
 		KnockoutLevel = Math.Clamp(KnockoutLevel, ShockStartLevel + 1, 101);
 		ShockBeforeKnockout = Math.Clamp(ShockBeforeKnockout, 0, 74);
 		TabletsShock = Math.Clamp(TabletsShock, 0, 100);
+		StaminaLossAtMax = Math.Clamp(StaminaLossAtMax, 0, 0.95);
+		MinHealth = Math.Clamp(MinHealth, 1, 100);
+		if (KnockoutHoldMin < 1)
+			KnockoutHoldMin = 1;
+		if (KnockoutHoldMax < KnockoutHoldMin)
+			KnockoutHoldMax = KnockoutHoldMin;
+		if (KnockoutReleaseMin < 1)
+			KnockoutReleaseMin = 1;
+		if (KnockoutReleaseMax < KnockoutReleaseMin)
+			KnockoutReleaseMax = KnockoutReleaseMin;
 		if (PhantomMaxLife < 5)
 			PhantomMaxLife = 5;
 	}

@@ -113,6 +113,8 @@ class PsiZone_Client
 		if (!ctx.Read(c.FogParticle)) return;
 		if (!ctx.Read(c.PhantomParticle)) return;
 		if (!ctx.Read(c.PhantomMode)) return;
+		if (!ctx.Read(c.PhantomTranslucent)) return;
+		if (!ctx.Read(c.PhantomGhostTexture)) return;
 		int n;
 		if (!ctx.Read(n)) return;
 		c.PhantomModels = new array<string>();

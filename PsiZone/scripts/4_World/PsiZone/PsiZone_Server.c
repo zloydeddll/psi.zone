@@ -5,6 +5,8 @@ class PsiZone_PlayerState
 	float m_NextPhantomAt;      // server time (seconds)
 	int m_ActivePhantoms;
 	float m_HelmetWearAcc;      // fractional item damage not applied yet
+	float m_KoPhaseEnd;         // knockout cycle: when the current phase ends (0 = no cycle)
+	bool m_KoReleased;          // in the short awake phase
 };
 
 // Server side: zones, psi level of every player, damage, phantom scheduling.
@@ -212,6 +214,16 @@ class PsiZone_Server
 		return partial;
 	}
 
+	PsiZoneData ById(int id)
+	{
+		foreach (PsiZoneData z : m_Zones)
+		{
+			if (z.m_Id == id)
+				return z;
+		}
+		return null;
+	}
+
 	PsiZoneData Nearest(vector pos)
 	{
 		PsiZoneData best;
@@ -306,6 +318,8 @@ class PsiZone_Server
 			return;
 		s.m_Level = 0;
 		s.m_ActivePhantoms = 0;
+		s.m_KoPhaseEnd = 0;
+		s.m_KoReleased = false;
 		ClearPhantoms(p, s);
 	}
 
@@ -429,11 +443,12 @@ class PsiZone_Server
 			float k = (s.m_Level - m_Settings.DamageStartLevel) / (100 - m_Settings.DamageStartLevel);
 			k = Math.Pow(Math.Clamp(k, 0, 1), m_Settings.DamageCurve);
 			float dmg = Math.Lerp(m_Settings.DamageMinPerSecond, m_Settings.DamageMaxPerSecond, k) * dt;
-			p.AddHealth("", "Health", -dmg);
+			HurtHealth(p, dmg);
 			flags |= PsiZoneFlag.DAMAGE;
 		}
 
-		ApplyShock(p, s.m_Level, dt);
+		ApplyShock(p, s, dt);
+		ApplyStamina(p, s.m_Level);
 
 		p.PsiZone_SetState(s.m_Level, field, flags);
 
@@ -453,8 +468,14 @@ class PsiZone_Server
 	// Shock by the level: it is pressed down towards a target that sinks with the level (the natural
 	// regeneration keeps pushing it back up, psi wins). At KnockoutLevel the player falls unconscious
 	// (vanilla: shock <= 25) and stays so while the level holds; the damage then finishes him.
-	protected void ApplyShock(PlayerBase p, float level, float dt)
+	protected void ApplyShock(PlayerBase p, PsiZone_PlayerState s, float dt)
 	{
+		float level = s.m_Level;
+		if (level < m_Settings.KnockoutLevel)
+		{
+			s.m_KoPhaseEnd = 0;
+			s.m_KoReleased = false;
+		}
 		if (level <= m_Settings.ShockStartLevel)
 			return;
 		float maxShock = p.GetMaxHealth("", "Shock");
@@ -462,6 +483,28 @@ class PsiZone_Server
 		float rate = m_Settings.ShockPerSecond;
 		if (level >= m_Settings.KnockoutLevel)
 		{
+			// held unconscious, let go for a few seconds now and then
+			if (s.m_KoPhaseEnd <= 0)
+			{
+				s.m_KoReleased = false;
+				s.m_KoPhaseEnd = m_Now + Math.RandomFloatInclusive(m_Settings.KnockoutHoldMin, m_Settings.KnockoutHoldMax);
+			}
+			else if (m_Now >= s.m_KoPhaseEnd)
+			{
+				s.m_KoReleased = !s.m_KoReleased;
+				if (s.m_KoReleased)
+				{
+					// awake: the shock jumps over the vanilla wake-up threshold (50)
+					p.SetHealth("", "Shock", Math.Max(p.GetHealth("", "Shock"), maxShock * 0.6));
+					s.m_KoPhaseEnd = m_Now + Math.RandomFloatInclusive(m_Settings.KnockoutReleaseMin, m_Settings.KnockoutReleaseMax);
+				}
+				else
+				{
+					s.m_KoPhaseEnd = m_Now + Math.RandomFloatInclusive(m_Settings.KnockoutHoldMin, m_Settings.KnockoutHoldMax);
+				}
+			}
+			if (s.m_KoReleased)
+				return;
 			target = 0;
 			rate = maxShock;
 		}
@@ -474,6 +517,30 @@ class PsiZone_Server
 		if (cur <= target)
 			return;
 		p.AddHealth("", "Shock", -Math.Min(cur - target, rate * dt));
+	}
+
+	// health damage by psi: stops at MinHealth unless PsiCanKill
+	protected float HurtHealth(PlayerBase p, float dmg)
+	{
+		if (dmg <= 0)
+			return 0;
+		if (!m_Settings.PsiCanKill)
+		{
+			float room = p.GetHealth("", "Health") - m_Settings.MinHealth;
+			if (room <= 0)
+				return 0;
+			dmg = Math.Min(dmg, room);
+		}
+		p.AddHealth("", "Health", -dmg);
+		return dmg;
+	}
+
+	// the maximum of the stamina shrinks with the level
+	protected void ApplyStamina(PlayerBase p, float level)
+	{
+		StaminaHandler sh = p.GetStaminaHandler();
+		if (sh)
+			sh.PsiZone_SetCapFactor(1 - m_Settings.StaminaLossAtMax * Math.Clamp(level / 100.0, 0, 1));
 	}
 
 	// the tablets: the shock goes to exactly TabletsShock (up or down)
@@ -590,8 +657,7 @@ class PsiZone_Server
 		if ((p.PsiZone_GetFlags() & PsiZoneFlag.GAINING) == 0)
 			return 0;
 		float k = LevelFactor(s.m_Level, m_Settings.PhantomMinLevel);
-		float dmg = Math.Lerp(m_Settings.PhantomDamageMin, m_Settings.PhantomDamageMax, k);
-		p.AddHealth("", "Health", -dmg);
+		float dmg = HurtHealth(p, Math.Lerp(m_Settings.PhantomDamageMin, m_Settings.PhantomDamageMax, k));
 		if (m_Settings.PhantomShock > 0)
 			p.AddHealth("", "Shock", -m_Settings.PhantomShock);
 		s.m_Level = Math.Clamp(s.m_Level + m_Settings.PhantomLevelPerHit, 0, 100);
@@ -717,6 +783,8 @@ class PsiZone_Server
 		rpc.Write(st.FogParticle);
 		rpc.Write(st.PhantomParticle);
 		rpc.Write(st.PhantomMode);
+		rpc.Write(st.PhantomTranslucent);
+		rpc.Write(st.PhantomGhostTexture);
 		int n = 0;
 		if (st.PhantomModels)
 			n = st.PhantomModels.Count();

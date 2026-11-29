@@ -218,7 +218,10 @@ class PsiPhantom_Zombie extends ZombieMaleBase
 		SetInvisible(!mine);
 		if (mine)
 		{
-			int pid = PsiZoneUtil.ParticleId(PsiZone_Client.Get().GetConfig().PhantomParticle);
+			PsiZoneSettings cfg = PsiZone_Client.Get().GetConfig();
+			if (cfg.PhantomTranslucent && cfg.PhantomGhostTexture != "")
+				PsiMakeTranslucent(cfg.PhantomGhostTexture);
+			int pid = PsiZoneUtil.ParticleId(cfg.PhantomParticle);
 			if (pid > 0 && !m_PsiMist)
 				m_PsiMist = ParticleManager.GetInstance().PlayOnObject(pid, this, "0 1 0");
 			PsiZone_Client.Get().RegisterZombie(this);
@@ -229,6 +232,16 @@ class PsiPhantom_Zombie extends ZombieMaleBase
 		}
 	}
 
+	// the body becomes a half transparent ghost: a texture with alpha on every hidden selection
+	// (the same trick the game uses for the building holograms)
+	protected void PsiMakeTranslucent(string texture)
+	{
+		TStringArray sels = new TStringArray();
+		ConfigGetTextArray("hiddenSelections", sels);
+		for (int i = 0; i < sels.Count(); i++)
+			SetObjectTexture(i, texture);
+	}
+
 	// every frame on the owner's client: a ghost that is not quite there
 	void PsiClientFrame(float dt)
 	{
@@ -237,7 +250,7 @@ class PsiPhantom_Zombie extends ZombieMaleBase
 		m_PsiFlicker -= dt;
 		if (m_PsiFlicker > 0)
 			return;
-		bool show = Math.RandomFloat01() < 0.8;
+		bool show = Math.RandomFloat01() < 0.88;
 		if (show != m_PsiShown)
 		{
 			m_PsiShown = show;
@@ -302,3 +315,5 @@ class PsiPhantom_Zombie extends ZombieMaleBase
 class PsiPhantom_Zombie_Black extends PsiPhantom_Zombie {};
 class PsiPhantom_Zombie_Green extends PsiPhantom_Zombie {};
 class PsiPhantom_Zombie_Red extends PsiPhantom_Zombie {};
+// the mummy body (no glowing eyes: the vanilla mummy light would be seen by everybody)
+class PsiPhantom_Mummy extends PsiPhantom_Zombie {};
