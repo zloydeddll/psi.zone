@@ -1,0 +1,6 @@
+*.pbo
+*.bisign
+*.bikey
+*.biprivatekey
+@PsiZone/
+source/preview/*.wav

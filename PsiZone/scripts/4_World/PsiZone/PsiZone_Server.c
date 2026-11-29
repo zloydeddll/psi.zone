@@ -1,0 +1,651 @@
+// Server state of one player.
+class PsiZone_PlayerState
+{
+	float m_Level;
+	float m_NextPhantomAt;      // server time (seconds)
+	int m_ActivePhantoms;
+	float m_HelmetWearAcc;      // fractional item damage not applied yet
+};
+
+// Server side: zones, psi level of every player, damage, phantom scheduling.
+// Zones can be added / removed at runtime (chat commands /psi): every change is sent to all clients at once.
+class PsiZone_Server
+{
+	protected static ref PsiZone_Server s_Instance;
+
+	protected ref PsiZoneSettings m_Settings;
+	protected ref PsiZoneFile m_File;                         // persistent zones (zones.json)
+	protected ref array<ref PsiZoneData> m_Zones;             // persistent + temporary, the live list
+	protected ref map<string, ref PsiZone_PlayerState> m_States; // by Steam ID
+	protected int m_NextZoneId = 1;
+	protected int m_NextPhantomId = 1;
+	protected float m_Now;                                   // seconds since the start
+	protected bool m_Running;
+
+	static PsiZone_Server Get()
+	{
+		if (!s_Instance)
+			s_Instance = new PsiZone_Server();
+		return s_Instance;
+	}
+
+	void PsiZone_Server()
+	{
+		m_Zones = new array<ref PsiZoneData>();
+		m_States = new map<string, ref PsiZone_PlayerState>();
+	}
+
+	void Start()
+	{
+		if (m_Running)
+			return;
+		m_Running = true;
+		m_Settings = PsiZoneSettings.Load();
+		LoadZones(false);
+		GetGame().GetCallQueue(CALL_CATEGORY_GAMEPLAY).CallLater(Tick, m_Settings.TickSeconds * 1000, true);
+		Print("[PsiZone] server started, zones: " + m_Zones.Count());
+	}
+
+	PsiZoneSettings GetSettings()
+	{
+		return m_Settings;
+	}
+
+	float Now()
+	{
+		return m_Now;
+	}
+
+	// ---------------------------------------------------------------- zones
+
+	// keepTemporary: /psi reload keeps the zones created by commands
+	protected void LoadZones(bool keepTemporary)
+	{
+		array<ref PsiZoneData> temp = new array<ref PsiZoneData>();
+		if (keepTemporary)
+		{
+			foreach (PsiZoneData t : m_Zones)
+			{
+				if (t.m_Temporary)
+					temp.Insert(t);
+			}
+		}
+		m_Zones.Clear();
+		m_File = PsiZoneFile.Load();
+		foreach (PsiZoneData z : m_File.Zones)
+		{
+			if (!z)
+				continue;
+			z.m_Id = m_NextZoneId++;
+			z.m_Temporary = false;
+			m_Zones.Insert(z);
+		}
+		foreach (PsiZoneData tz : temp)
+		{
+			m_Zones.Insert(tz);
+		}
+	}
+
+	void Reload()
+	{
+		float oldTick = m_Settings.TickSeconds;
+		m_Settings = PsiZoneSettings.Load();
+		LoadZones(true);
+		if (oldTick != m_Settings.TickSeconds)
+		{
+			GetGame().GetCallQueue(CALL_CATEGORY_GAMEPLAY).Remove(Tick);
+			GetGame().GetCallQueue(CALL_CATEGORY_GAMEPLAY).CallLater(Tick, m_Settings.TickSeconds * 1000, true);
+		}
+		BroadcastConfig();
+		BroadcastZones();
+	}
+
+	array<ref PsiZoneData> GetZones()
+	{
+		return m_Zones;
+	}
+
+	PsiZoneData AddZone(string name, vector pos, float radius, float strength, bool phantoms, float minutes, float growSeconds, bool temporary)
+	{
+		PsiZoneData z = new PsiZoneData();
+		z.m_Id = m_NextZoneId++;
+		if (name == "")
+			name = "Пси-зона " + z.m_Id;
+		z.Name = name;
+		pos[1] = GetGame().SurfaceY(pos[0], pos[2]);
+		z.Position = pos;
+		z.Radius = Math.Max(1, radius);
+		z.Strength = Math.Max(0, strength);
+		z.Phantoms = phantoms;
+		z.Enabled = true;
+		z.m_Temporary = temporary;
+		z.m_BornAt = m_Now;
+		z.m_GrowSeconds = Math.Max(0, growSeconds);
+		if (minutes > 0)
+			z.m_ExpiresAt = m_Now + minutes * 60;
+		m_Zones.Insert(z);
+		if (!temporary)
+			SaveZones();
+		Log("zone added: " + z.Describe(m_Now));
+		BroadcastZones();
+		return z;
+	}
+
+	bool RemoveZone(PsiZoneData z)
+	{
+		int i = m_Zones.Find(z);
+		if (i < 0)
+			return false;
+		bool persistent = !z.m_Temporary;
+		Log("zone removed: " + z.Describe(m_Now));
+		m_Zones.Remove(i);
+		if (persistent)
+			SaveZones();
+		BroadcastZones();
+		return true;
+	}
+
+	// a temporary zone becomes persistent (written to zones.json); its timer is dropped
+	void MakePersistent(PsiZoneData z)
+	{
+		z.m_Temporary = false;
+		z.m_ExpiresAt = 0;
+		SaveZones();
+		BroadcastZones();
+	}
+
+	// call after changing fields of a zone
+	void ZoneChanged(PsiZoneData z)
+	{
+		if (!z.m_Temporary)
+			SaveZones();
+		BroadcastZones();
+	}
+
+	protected void SaveZones()
+	{
+		m_File.Zones.Clear();
+		foreach (PsiZoneData z : m_Zones)
+		{
+			if (!z.m_Temporary)
+				m_File.Zones.Insert(z);
+		}
+		m_File.Save();
+	}
+
+	// by id ("3", "#3"), by name (case-insensitive, may be partial) or "near" = the closest to pos
+	PsiZoneData FindZone(string key, vector pos)
+	{
+		key = key.Trim();
+		if (key == "")
+			return null;
+		string lower = key;
+		lower.ToLower();
+		if (lower == "near" || lower == "рядом" || lower == "ближ")
+			return Nearest(pos);
+
+		string idText = key;
+		if (idText.IndexOf("#") == 0)
+			idText = idText.Substring(1, idText.Length() - 1);
+		int id = idText.ToInt();
+		if (id > 0 && id.ToString() == idText)
+		{
+			foreach (PsiZoneData z : m_Zones)
+			{
+				if (z.m_Id == id)
+					return z;
+			}
+			return null;
+		}
+
+		PsiZoneData partial;
+		foreach (PsiZoneData n : m_Zones)
+		{
+			string zn = n.Name;
+			zn.ToLower();
+			if (zn == lower)
+				return n;
+			if (!partial && zn.Contains(lower))
+				partial = n;
+		}
+		return partial;
+	}
+
+	PsiZoneData Nearest(vector pos)
+	{
+		PsiZoneData best;
+		float bestD = 1e12;
+		foreach (PsiZoneData z : m_Zones)
+		{
+			float dx = pos[0] - z.Position[0];
+			float dz = pos[2] - z.Position[2];
+			float d = dx * dx + dz * dz;
+			if (d < bestD)
+			{
+				bestD = d;
+				best = z;
+			}
+		}
+		return best;
+	}
+
+	// ---------------------------------------------------------------- players
+
+	protected PsiZone_PlayerState State(PlayerBase p, bool create = true)
+	{
+		if (!p || !p.GetIdentity())
+			return null;
+		string id = p.GetIdentity().GetPlainId();
+		PsiZone_PlayerState s;
+		if (m_States.Find(id, s))
+			return s;
+		if (!create)
+			return null;
+		s = new PsiZone_PlayerState();
+		s.m_NextPhantomAt = m_Now + m_Settings.PhantomIntervalMax * 0.5;
+		m_States.Insert(id, s);
+		return s;
+	}
+
+	float GetLevel(PlayerBase p)
+	{
+		PsiZone_PlayerState s = State(p, false);
+		if (!s)
+			return 0;
+		return s.m_Level;
+	}
+
+	void SetLevel(PlayerBase p, float level)
+	{
+		if (!m_Running)
+			return;
+		PsiZone_PlayerState s = State(p);
+		if (!s)
+			return;
+		s.m_Level = Math.Clamp(level, 0, 100);
+		if (s.m_Level <= 0)
+			ClearPhantoms(p, s);
+		p.PsiZone_SetState(s.m_Level, p.PsiZone_GetField(), p.PsiZone_GetFlags());
+	}
+
+	void OnPlayerDisconnected(PlayerBase p, string uid)
+	{
+		if (!m_Running || uid == "")
+			return;
+		PsiZone_PlayerState s;
+		if (!m_States.Find(uid, s))
+			return;
+		s.m_ActivePhantoms = 0;
+		if (!m_Settings.KeepLevelOnReconnect)
+			m_States.Remove(uid);
+	}
+
+	// the client is ready (sent from its PlayerBase): config + zones
+	void OnHello(PlayerBase p)
+	{
+		if (!m_Running || !p || !p.GetIdentity())
+			return;
+		SendConfig(p);
+		SendZones(p);
+		// a respawned character starts clean; a reconnected one keeps the level
+		PsiZone_PlayerState s = State(p);
+		if (s)
+		{
+			s.m_ActivePhantoms = 0;
+			p.PsiZone_SetState(s.m_Level, 0, 0);
+		}
+	}
+
+	void OnPlayerDied(PlayerBase p)
+	{
+		if (!m_Running)
+			return;
+		PsiZone_PlayerState s = State(p, false);
+		if (!s)
+			return;
+		s.m_Level = 0;
+		s.m_ActivePhantoms = 0;
+		ClearPhantoms(p, s);
+	}
+
+	// ---------------------------------------------------------------- tick
+
+	protected void Tick()
+	{
+		float dt = m_Settings.TickSeconds;
+		m_Now += dt;
+
+		// expired temporary zones
+		bool changed = false;
+		for (int i = m_Zones.Count() - 1; i >= 0; i--)
+		{
+			PsiZoneData z = m_Zones[i];
+			if (z.m_ExpiresAt > 0 && m_Now >= z.m_ExpiresAt)
+			{
+				Log("zone expired: " + z.Describe(m_Now));
+				bool persistent = !z.m_Temporary;
+				m_Zones.Remove(i);
+				if (persistent)
+					SaveZones();
+				changed = true;
+			}
+		}
+		if (changed)
+			BroadcastZones();
+
+		array<Man> players = new array<Man>();
+		GetGame().GetPlayers(players);
+		foreach (Man man : players)
+		{
+			PlayerBase p = PlayerBase.Cast(man);
+			if (!p || !p.GetIdentity() || !p.IsAlive())
+				continue;
+			TickPlayer(p, dt);
+		}
+	}
+
+	protected void TickPlayer(PlayerBase p, float dt)
+	{
+		PsiZone_PlayerState s = State(p);
+		if (!s)
+			return;
+
+		// the strongest zone at the player
+		vector pos = p.GetPosition();
+		float field = 0;
+		float strength = 0;
+		bool phantomZone = false;
+		foreach (PsiZoneData z : m_Zones)
+		{
+			float f = z.FieldAt(pos, m_Now, m_Settings.EdgeFade);
+			if (f <= 0)
+				continue;
+			float st = f * z.Strength;
+			if (st > strength)
+			{
+				strength = st;
+				field = f;
+			}
+			if (z.Phantoms)
+				phantomZone = true;
+		}
+
+		// protection
+		int flags = 0;
+		float protection = 0;
+		bool tablets = p.PsiZone_HasTablets();
+		if (tablets)
+		{
+			protection = 1;
+			flags |= PsiZoneFlag.TABLETS;
+		}
+		float wear;
+		EntityAI gear = ProtectionItem(p, wear);
+		float gearProt = 0;
+		if (gear)
+		{
+			gearProt = m_Settings.GetProtection(gear, wear);
+			if (gearProt > 0)
+				flags |= PsiZoneFlag.HELMET;
+			if (gearProt > protection)
+				protection = gearProt;
+		}
+
+		float effective = strength * (1 - protection);
+		if (field > 0)
+			flags |= PsiZoneFlag.IN_ZONE;
+
+		// helmet wear while it actually protects inside a zone
+		if (gear && gearProt > 0 && field > 0 && wear > 0 && !tablets)
+		{
+			s.m_HelmetWearAcc += wear * dt / 60.0;
+			if (s.m_HelmetWearAcc >= 1)
+			{
+				int whole = Math.Floor(s.m_HelmetWearAcc);
+				gear.AddHealth("", "", -whole);
+				s.m_HelmetWearAcc -= whole;
+			}
+		}
+
+		// level
+		if (effective > 0)
+		{
+			s.m_Level += effective * m_Settings.GainPerSecond * dt;
+			flags |= PsiZoneFlag.GAINING;
+		}
+		else
+		{
+			float decay = m_Settings.DecayPerSecond;
+			if (tablets)
+				decay *= m_Settings.TabletsDecayMultiplier;
+			s.m_Level -= decay * dt;
+		}
+		s.m_Level = Math.Clamp(s.m_Level, 0, 100);
+
+		// damage by the level
+		if (s.m_Level > m_Settings.DamageStartLevel)
+		{
+			float k = (s.m_Level - m_Settings.DamageStartLevel) / (100 - m_Settings.DamageStartLevel);
+			k = Math.Pow(Math.Clamp(k, 0, 1), m_Settings.DamageCurve);
+			float dmg = Math.Lerp(m_Settings.DamageMinPerSecond, m_Settings.DamageMaxPerSecond, k) * dt;
+			p.AddHealth("", "Health", -dmg);
+			if (m_Settings.ShockPerSecondAtMax > 0)
+				p.AddHealth("", "Shock", -m_Settings.ShockPerSecondAtMax * k * dt);
+			flags |= PsiZoneFlag.DAMAGE;
+		}
+
+		p.PsiZone_SetState(s.m_Level, field, flags);
+
+		// phantoms
+		if (m_Settings.PhantomsEnabled && phantomZone && effective > 0 && s.m_Level >= m_Settings.PhantomMinLevel)
+		{
+			if (m_Now >= s.m_NextPhantomAt)
+				SpawnWave(p, s);
+		}
+		else if (s.m_NextPhantomAt < m_Now + 5)
+		{
+			// leaving and coming back does not bring a wave at once
+			s.m_NextPhantomAt = m_Now + 5;
+		}
+	}
+
+	// the item in the head or mask slot that protects best (settings: Protection)
+	protected EntityAI ProtectionItem(PlayerBase p, out float wear)
+	{
+		wear = 0;
+		EntityAI best;
+		float bestProt = 0;
+		array<string> slots = {"Headgear", "Mask"};
+		foreach (string slot : slots)
+		{
+			EntityAI item = p.FindAttachmentBySlotName(slot);
+			if (!item || item.IsRuined())
+				continue;
+			float w;
+			float prot = m_Settings.GetProtection(item, w);
+			if (prot > bestProt)
+			{
+				bestProt = prot;
+				best = item;
+				wear = w;
+			}
+		}
+		return best;
+	}
+
+	// ---------------------------------------------------------------- phantoms
+
+	protected float LevelFactor(float level, float from)
+	{
+		if (from >= 100)
+			return 1;
+		return Math.Clamp((level - from) / (100 - from), 0, 1);
+	}
+
+	protected void SpawnWave(PlayerBase p, PsiZone_PlayerState s)
+	{
+		float k = LevelFactor(s.m_Level, m_Settings.PhantomMinLevel);
+		float interval = Math.Lerp(m_Settings.PhantomIntervalMax, m_Settings.PhantomIntervalMin, k);
+		s.m_NextPhantomAt = m_Now + interval * Math.RandomFloatInclusive(0.7, 1.3);
+
+		int count = 1 + Math.Round(k * (m_Settings.PhantomWaveMax - 1) * Math.RandomFloatInclusive(0.5, 1.0));
+		int models = 1;
+		if (m_Settings.PhantomModels && m_Settings.PhantomModels.Count() > 0)
+			models = m_Settings.PhantomModels.Count();
+
+		for (int i = 0; i < count; i++)
+		{
+			if (s.m_ActivePhantoms >= m_Settings.PhantomMaxActive)
+				break;
+			float dist = Math.RandomFloatInclusive(m_Settings.PhantomDistanceMin, m_Settings.PhantomDistanceMax);
+			float angle = Math.RandomFloatInclusive(0, Math.PI2);
+			float speed = m_Settings.PhantomSpeed * Math.RandomFloatInclusive(0.85, 1.15);
+			float travel = dist / speed;
+			// a wave does not arrive all at once
+			float delay = i * Math.RandomFloatInclusive(0.4, 1.5);
+			int model = Math.RandomInt(0, models);
+			int id = m_NextPhantomId++;
+
+			s.m_ActivePhantoms++;
+			GetGame().GetCallQueue(CALL_CATEGORY_GAMEPLAY).CallLater(SendPhantom, delay * 1000, false, p, id, model, angle, dist, travel);
+			GetGame().GetCallQueue(CALL_CATEGORY_GAMEPLAY).CallLater(PhantomArrived, (delay + travel) * 1000, false, p, id);
+		}
+	}
+
+	protected void SendPhantom(PlayerBase p, int id, int model, float angle, float dist, float travel)
+	{
+		if (!p || !p.IsAlive() || !p.GetIdentity())
+			return;
+		ScriptRPC rpc = PsiZoneUtil.Begin(PsiZoneMsg.PHANTOM);
+		rpc.Write(id);
+		rpc.Write(model);
+		rpc.Write(angle);
+		rpc.Write(dist);
+		rpc.Write(travel);
+		rpc.Send(p, PSIZONE_RPC, true, p.GetIdentity());
+	}
+
+	// the server decides the hit: the client only draws the phantom so that it arrives at the same moment
+	protected void PhantomArrived(PlayerBase p, int id)
+	{
+		if (!p || !p.GetIdentity())
+			return;
+		PsiZone_PlayerState s = State(p, false);
+		if (!s)
+			return;
+		if (s.m_ActivePhantoms > 0)
+			s.m_ActivePhantoms--;
+		if (!p.IsAlive() || s.m_Level <= 0)
+			return;
+
+		// a phantom does not hurt somebody who got protected meanwhile: it only scares
+		bool protectedNow = (p.PsiZone_GetFlags() & PsiZoneFlag.GAINING) == 0;
+		float k = LevelFactor(s.m_Level, m_Settings.PhantomMinLevel);
+		float dmg = 0;
+		if (!protectedNow)
+		{
+			dmg = Math.Lerp(m_Settings.PhantomDamageMin, m_Settings.PhantomDamageMax, k);
+			p.AddHealth("", "Health", -dmg);
+			if (m_Settings.PhantomShock > 0)
+				p.AddHealth("", "Shock", -m_Settings.PhantomShock);
+			s.m_Level = Math.Clamp(s.m_Level + m_Settings.PhantomLevelPerHit, 0, 100);
+		}
+
+		ScriptRPC rpc = PsiZoneUtil.Begin(PsiZoneMsg.PHANTOM_HIT);
+		rpc.Write(id);
+		rpc.Write(dmg);
+		rpc.Send(p, PSIZONE_RPC, true, p.GetIdentity());
+	}
+
+	protected void ClearPhantoms(PlayerBase p, PsiZone_PlayerState s)
+	{
+		if (s)
+			s.m_ActivePhantoms = 0;
+		if (!p || !p.GetIdentity())
+			return;
+		ScriptRPC rpc = PsiZoneUtil.Begin(PsiZoneMsg.PHANTOMS_CLEAR);
+		rpc.Send(p, PSIZONE_RPC, true, p.GetIdentity());
+	}
+
+	// ---------------------------------------------------------------- network
+
+	protected void SendConfig(PlayerBase p)
+	{
+		PsiZoneSettings st = m_Settings;
+		ScriptRPC rpc = PsiZoneUtil.Begin(PsiZoneMsg.CONFIG);
+		rpc.Write(st.EffectsStrength);
+		rpc.Write(st.HudAlwaysVisible);
+		rpc.Write(st.HudX);
+		rpc.Write(st.HudY);
+		rpc.Write(st.HudSize);
+		rpc.Write(st.DamageStartLevel);
+		rpc.Write(st.PhantomMinLevel);
+		rpc.Write(st.FogParticle);
+		rpc.Write(st.PhantomParticle);
+		int n = 0;
+		if (st.PhantomModels)
+			n = st.PhantomModels.Count();
+		rpc.Write(n);
+		for (int i = 0; i < n; i++)
+			rpc.Write(st.PhantomModels[i]);
+		rpc.Send(p, PSIZONE_RPC, true, p.GetIdentity());
+	}
+
+	protected void SendZones(PlayerBase p)
+	{
+		ScriptRPC rpc = PsiZoneUtil.Begin(PsiZoneMsg.ZONES);
+		int n = 0;
+		foreach (PsiZoneData c : m_Zones)
+		{
+			if (c.Enabled)
+				n++;
+		}
+		rpc.Write(n);
+		foreach (PsiZoneData z : m_Zones)
+		{
+			if (!z.Enabled)
+				continue;
+			rpc.Write(z.m_Id);
+			rpc.Write(z.Position);
+			rpc.Write(z.Radius);
+			rpc.Write(z.Strength);
+			// growth: how many seconds are left and the full time
+			float left = 0;
+			if (z.m_GrowSeconds > 0)
+				left = Math.Max(0, z.m_BornAt + z.m_GrowSeconds - m_Now);
+			rpc.Write(left);
+			rpc.Write(z.m_GrowSeconds);
+		}
+		rpc.Send(p, PSIZONE_RPC, true, p.GetIdentity());
+	}
+
+	void BroadcastZones()
+	{
+		array<Man> players = new array<Man>();
+		GetGame().GetPlayers(players);
+		foreach (Man man : players)
+		{
+			PlayerBase p = PlayerBase.Cast(man);
+			if (p && p.GetIdentity())
+				SendZones(p);
+		}
+	}
+
+	void BroadcastConfig()
+	{
+		array<Man> players = new array<Man>();
+		GetGame().GetPlayers(players);
+		foreach (Man man : players)
+		{
+			PlayerBase p = PlayerBase.Cast(man);
+			if (p && p.GetIdentity())
+				SendConfig(p);
+		}
+	}
+
+	void Log(string text)
+	{
+		if (m_Settings && m_Settings.LogToConsole)
+			Print("[PsiZone] " + text);
+	}
+};
