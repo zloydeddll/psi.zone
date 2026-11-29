@@ -1,4 +1,5 @@
-# Psi sounds, synthesised (no samples): whispers, phantom rush, phantom hit, heartbeat.
+# Psi heartbeat, synthesised. Whispers, the phantom's voice and its hit use the game's own sounds
+# (the synthesised whispers / rush / hit sounded like a cartoon and were dropped).
 # Writes PsiZone/data/sounds/*.ogg (ffmpeg + libvorbis). The ambient hum psi_ambient.ogg comes from PSY_Emission.
 import numpy as np, wave, subprocess, os, tempfile
 SR = 44100
@@ -112,10 +113,5 @@ def heartbeat():
 
 
 os.makedirs(OUT, exist_ok=True)
-for i, sd in enumerate((3, 17, 42)):
-    save("psi_whisper%d" % (i + 1), whisper(sd), 0.7)
-save("psi_phantom_rush1", rush(5), 0.9)
-save("psi_phantom_rush2", rush(9, 1.8), 0.9)
-save("psi_phantom_hit", hit(), 0.95)
 save("psi_heartbeat", heartbeat(), 0.95)
 print("ok")

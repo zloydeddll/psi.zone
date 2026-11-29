@@ -38,6 +38,7 @@ class PsiZone_Client
 	protected ref array<ref PsiZone_ClientZone> m_Zones = new array<ref PsiZone_ClientZone>();
 	protected ref array<ref PsiZone_Phantom> m_Phantoms = new array<ref PsiZone_Phantom>();
 	protected ref PsiZone_Hud m_Hud;
+	protected ref array<PsiPhantom_Zombie> m_Zombies = new array<PsiPhantom_Zombie>();
 
 	protected PPERequester_PsiZone m_PPE;
 	protected bool m_PPERunning;
@@ -111,6 +112,7 @@ class PsiZone_Client
 		if (!ctx.Read(c.PhantomMinLevel)) return;
 		if (!ctx.Read(c.FogParticle)) return;
 		if (!ctx.Read(c.PhantomParticle)) return;
+		if (!ctx.Read(c.PhantomMode)) return;
 		int n;
 		if (!ctx.Read(n)) return;
 		c.PhantomModels = new array<string>();
@@ -185,9 +187,7 @@ class PsiZone_Client
 		PlayerBase player = PlayerBase.Cast(GetGame().GetPlayer());
 		if (!player)
 			return;
-		EffectSound s = SEffectManager.PlaySoundOnObject("PsiZone_PhantomHit_SoundSet", player);
-		if (s)
-			s.SetSoundAutodestroy(true);
+		// no sound of our own: the hit reaction of the game itself plays (zombie mode) and the flash below
 		float strength = 0.5;
 		if (dmg > 0)
 			strength = 1.0;
@@ -196,6 +196,19 @@ class PsiZone_Client
 			player.GetCurrentCamera().SpawnCameraShake(0.6 * strength);
 		if (m_Hud)
 			m_Hud.OnHit();
+	}
+
+	// the client part of the settings, as the server sent it
+	PsiZoneSettings GetConfig()
+	{
+		return m_Cfg;
+	}
+
+	// a phantom infected that this client sees (it is ours)
+	void RegisterZombie(PsiPhantom_Zombie z)
+	{
+		if (z && m_Zombies.Find(z) < 0)
+			m_Zombies.Insert(z);
 	}
 
 	protected void ClearPhantoms()
@@ -279,6 +292,17 @@ class PsiZone_Client
 			ph.Update(dt, player);
 		}
 
+		for (int zi = m_Zombies.Count() - 1; zi >= 0; zi--)
+		{
+			PsiPhantom_Zombie zb = m_Zombies[zi];
+			if (!zb || !zb.PsiIsVisibleHere())
+			{
+				m_Zombies.Remove(zi);
+				continue;
+			}
+			zb.PsiClientFrame(dt);
+		}
+
 		if (!m_Hud)
 			m_Hud = new PsiZone_Hud();
 		m_Hud.Update(dt, level, field, flags, m_Cfg, hidden || !alive);
@@ -349,7 +373,8 @@ class PsiZone_Client
 			m_WhisperTimer -= dt;
 			if (m_WhisperTimer <= 0)
 			{
-				EffectSound w = SEffectManager.PlaySoundOnObject("PsiZone_Whisper_SoundSet", player);
+				// the whispering of the game's spooky areas (real voices, no synthesis)
+				EffectSound w = SEffectManager.PlaySoundOnObject("SpookyArea_Whispering_SoundSet", player);
 				if (w)
 					w.SetSoundAutodestroy(true);
 				float k = level / 100.0;

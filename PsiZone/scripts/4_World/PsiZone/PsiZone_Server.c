@@ -17,6 +17,7 @@ class PsiZone_Server
 	protected ref PsiZoneFile m_File;                         // persistent zones (zones.json)
 	protected ref array<ref PsiZoneData> m_Zones;             // persistent + temporary, the live list
 	protected ref map<string, ref PsiZone_PlayerState> m_States; // by Steam ID
+	protected ref array<PsiPhantom_Zombie> m_Zombies = new array<PsiPhantom_Zombie>();
 	protected int m_NextZoneId = 1;
 	protected int m_NextPhantomId = 1;
 	protected float m_Now;                                   // seconds since the start
@@ -429,10 +430,10 @@ class PsiZone_Server
 			k = Math.Pow(Math.Clamp(k, 0, 1), m_Settings.DamageCurve);
 			float dmg = Math.Lerp(m_Settings.DamageMinPerSecond, m_Settings.DamageMaxPerSecond, k) * dt;
 			p.AddHealth("", "Health", -dmg);
-			if (m_Settings.ShockPerSecondAtMax > 0)
-				p.AddHealth("", "Shock", -m_Settings.ShockPerSecondAtMax * k * dt);
 			flags |= PsiZoneFlag.DAMAGE;
 		}
+
+		ApplyShock(p, s.m_Level, dt);
 
 		p.PsiZone_SetState(s.m_Level, field, flags);
 
@@ -447,6 +448,41 @@ class PsiZone_Server
 			// leaving and coming back does not bring a wave at once
 			s.m_NextPhantomAt = m_Now + 5;
 		}
+	}
+
+	// Shock by the level: it is pressed down towards a target that sinks with the level (the natural
+	// regeneration keeps pushing it back up, psi wins). At KnockoutLevel the player falls unconscious
+	// (vanilla: shock <= 25) and stays so while the level holds; the damage then finishes him.
+	protected void ApplyShock(PlayerBase p, float level, float dt)
+	{
+		if (level <= m_Settings.ShockStartLevel)
+			return;
+		float maxShock = p.GetMaxHealth("", "Shock");
+		float target;
+		float rate = m_Settings.ShockPerSecond;
+		if (level >= m_Settings.KnockoutLevel)
+		{
+			target = 0;
+			rate = maxShock;
+		}
+		else
+		{
+			float k = (level - m_Settings.ShockStartLevel) / Math.Max(1, m_Settings.KnockoutLevel - m_Settings.ShockStartLevel);
+			target = maxShock - m_Settings.ShockBeforeKnockout * Math.Clamp(k, 0, 1);
+		}
+		float cur = p.GetHealth("", "Shock");
+		if (cur <= target)
+			return;
+		p.AddHealth("", "Shock", -Math.Min(cur - target, rate * dt));
+	}
+
+	// the tablets: the shock goes to exactly TabletsShock (up or down)
+	void OnTabletsTaken(PlayerBase p)
+	{
+		if (!m_Running || !p)
+			return;
+		float maxShock = p.GetMaxHealth("", "Shock");
+		p.SetHealth("", "Shock", Math.Clamp(maxShock - m_Settings.TabletsShock, 0, maxShock));
 	}
 
 	// the item in the head or mask slot that protects best (settings: Protection)
@@ -503,6 +539,13 @@ class PsiZone_Server
 			float travel = dist / speed;
 			// a wave does not arrive all at once
 			float delay = i * Math.RandomFloatInclusive(0.4, 1.5);
+			if (m_Settings.PhantomMode == 1)
+			{
+				GetGame().GetCallQueue(CALL_CATEGORY_GAMEPLAY).CallLater(SpawnZombie, delay * 1000, false, p, angle, dist);
+				s.m_ActivePhantoms++;
+				continue;
+			}
+
 			int model = Math.RandomInt(0, models);
 			int id = m_NextPhantomId++;
 
@@ -537,28 +580,119 @@ class PsiZone_Server
 			s.m_ActivePhantoms--;
 		if (!p.IsAlive() || s.m_Level <= 0)
 			return;
+		SendHit(p, id, ApplyPhantomHit(p, s));
+	}
 
-		// a phantom does not hurt somebody who got protected meanwhile: it only scares
-		bool protectedNow = (p.PsiZone_GetFlags() & PsiZoneFlag.GAINING) == 0;
+	// psi damage of one phantom hit, returns the health taken (0 = it only scared)
+	protected float ApplyPhantomHit(PlayerBase p, PsiZone_PlayerState s)
+	{
+		// a phantom does not hurt somebody who got protected meanwhile
+		if ((p.PsiZone_GetFlags() & PsiZoneFlag.GAINING) == 0)
+			return 0;
 		float k = LevelFactor(s.m_Level, m_Settings.PhantomMinLevel);
-		float dmg = 0;
-		if (!protectedNow)
-		{
-			dmg = Math.Lerp(m_Settings.PhantomDamageMin, m_Settings.PhantomDamageMax, k);
-			p.AddHealth("", "Health", -dmg);
-			if (m_Settings.PhantomShock > 0)
-				p.AddHealth("", "Shock", -m_Settings.PhantomShock);
-			s.m_Level = Math.Clamp(s.m_Level + m_Settings.PhantomLevelPerHit, 0, 100);
-		}
+		float dmg = Math.Lerp(m_Settings.PhantomDamageMin, m_Settings.PhantomDamageMax, k);
+		p.AddHealth("", "Health", -dmg);
+		if (m_Settings.PhantomShock > 0)
+			p.AddHealth("", "Shock", -m_Settings.PhantomShock);
+		s.m_Level = Math.Clamp(s.m_Level + m_Settings.PhantomLevelPerHit, 0, 100);
+		return dmg;
+	}
 
+	protected void SendHit(PlayerBase p, int id, float dmg)
+	{
 		ScriptRPC rpc = PsiZoneUtil.Begin(PsiZoneMsg.PHANTOM_HIT);
 		rpc.Write(id);
 		rpc.Write(dmg);
 		rpc.Send(p, PSIZONE_RPC, true, p.GetIdentity());
 	}
 
+	// ---------------------------------------------------------------- phantom zombies (PhantomMode 1)
+
+	protected void SpawnZombie(PlayerBase p, float angle, float dist)
+	{
+		PsiZone_PlayerState s = State(p, false);
+		if (!p || !p.IsAlive() || !p.GetIdentity() || !s)
+		{
+			if (s && s.m_ActivePhantoms > 0)
+				s.m_ActivePhantoms--;
+			return;
+		}
+
+		string cls = "PsiPhantom_Zombie";
+		if (m_Settings.PhantomZombies && m_Settings.PhantomZombies.Count() > 0)
+			cls = m_Settings.PhantomZombies.GetRandomElement();
+
+		// a dry spot around the player
+		vector pp = p.GetPosition();
+		vector pos;
+		bool found = false;
+		for (int i = 0; i < 8; i++)
+		{
+			float a = angle + i * 0.8;
+			pos = Vector(pp[0] + Math.Cos(a) * dist, 0, pp[2] + Math.Sin(a) * dist);
+			if (GetGame().SurfaceIsSea(pos[0], pos[2]) || GetGame().SurfaceIsPond(pos[0], pos[2]))
+				continue;
+			found = true;
+			break;
+		}
+		if (!found)
+		{
+			if (s.m_ActivePhantoms > 0)
+				s.m_ActivePhantoms--;
+			return;
+		}
+		pos[1] = GetGame().SurfaceY(pos[0], pos[2]);
+
+		PsiPhantom_Zombie z = PsiPhantom_Zombie.Cast(GetGame().CreateObjectEx(cls, pos, ECE_PLACE_ON_SURFACE | ECE_INITAI | ECE_NOLIFETIME));
+		if (!z)
+		{
+			Print("[PsiZone] !!! phantom class " + cls + " is not a PsiPhantom_Zombie (settings PhantomZombies)");
+			if (s.m_ActivePhantoms > 0)
+				s.m_ActivePhantoms--;
+			return;
+		}
+		vector look = pp - pos;
+		look[1] = 0;
+		if (look.Length() > 0.01)
+			z.SetDirection(look.Normalized());
+		z.PsiSetup(p, m_Settings.PhantomMaxLife);
+		m_Zombies.Insert(z);
+	}
+
+	// the lunge of a phantom zombie reached its victim
+	void OnZombieHit(PlayerBase p, vector from)
+	{
+		if (!m_Running || !p || !p.GetIdentity() || !p.IsAlive())
+			return;
+		PsiZone_PlayerState s = State(p, false);
+		if (!s)
+			return;
+		SendHit(p, 0, ApplyPhantomHit(p, s));
+	}
+
+	void OnZombieGone(PsiPhantom_Zombie z, PlayerBase p, bool afterHit)
+	{
+		int i = m_Zombies.Find(z);
+		if (i >= 0)
+			m_Zombies.Remove(i);
+		PsiZone_PlayerState s = State(p, false);
+		if (s && s.m_ActivePhantoms > 0)
+			s.m_ActivePhantoms--;
+	}
+
 	protected void ClearPhantoms(PlayerBase p, PsiZone_PlayerState s)
 	{
+		for (int i = m_Zombies.Count() - 1; i >= 0; i--)
+		{
+			PsiPhantom_Zombie z = m_Zombies[i];
+			if (!z)
+			{
+				m_Zombies.Remove(i);
+				continue;
+			}
+			if (z.PsiGetTarget() == p || !z.PsiGetTarget())
+				z.PsiVanish(false);
+		}
 		if (s)
 			s.m_ActivePhantoms = 0;
 		if (!p || !p.GetIdentity())
@@ -582,6 +716,7 @@ class PsiZone_Server
 		rpc.Write(st.PhantomMinLevel);
 		rpc.Write(st.FogParticle);
 		rpc.Write(st.PhantomParticle);
+		rpc.Write(st.PhantomMode);
 		int n = 0;
 		if (st.PhantomModels)
 			n = st.PhantomModels.Count();

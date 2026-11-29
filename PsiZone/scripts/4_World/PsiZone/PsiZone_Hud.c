@@ -89,7 +89,8 @@ class PsiZone_Hud
 			return;
 		m_Time += dt;
 
-		bool want = !hidden && (s.HudAlwaysVisible || level > 0.05 || (flags & PsiZoneFlag.IN_ZONE) != 0);
+		// only while psi acts: a level above zero or growing right now (a helmet in a zone shows nothing)
+		bool want = !hidden && (s.HudAlwaysVisible || level >= 0.5 || (flags & PsiZoneFlag.GAINING) != 0);
 		float target = 0;
 		if (want)
 			target = 1;

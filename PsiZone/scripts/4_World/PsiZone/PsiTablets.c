@@ -9,6 +9,7 @@ class PSITablets: PainkillerTablets
 		if (mm.IsModifierActive(PsiZoneModifiers.MDF_PSITABLETS))
 			mm.DeactivateModifier(PsiZoneModifiers.MDF_PSITABLETS);
 		mm.ActivateModifier(PsiZoneModifiers.MDF_PSITABLETS);
+		PsiZone_Server.Get().OnTabletsTaken(consumer);
 	}
 };
 

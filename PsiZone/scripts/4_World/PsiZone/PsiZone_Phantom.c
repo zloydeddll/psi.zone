@@ -44,10 +44,11 @@ class PsiZone_Phantom
 				m_Particle = ParticleManager.GetInstance().PlayInWorld(pid, pos);
 		}
 
+		// a real infected scream from the game
 		if (m_Body)
-			m_Rush = SEffectManager.PlaySoundOnObject("PsiZone_PhantomRush_SoundSet", m_Body);
+			m_Rush = SEffectManager.PlaySoundOnObject("ZmbM_Normal_CallToArmsShort_Soundset", m_Body);
 		else
-			m_Rush = SEffectManager.PlaySound("PsiZone_PhantomRush_SoundSet", pos);
+			m_Rush = SEffectManager.PlaySound("ZmbM_Normal_CallToArmsShort_Soundset", pos);
 		if (m_Rush)
 			m_Rush.SetSoundAutodestroy(true);
 	}

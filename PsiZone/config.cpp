@@ -2,11 +2,11 @@ class CfgPatches
 {
 	class PsiZone
 	{
-		units[] = {"psi_helmet", "PSITablets"};
+		units[] = {"psi_helmet", "PSITablets", "PsiPhantom_Zombie", "PsiPhantom_Zombie_Black", "PsiPhantom_Zombie_Green", "PsiPhantom_Zombie_Red"};
 		weapons[] = {};
 		requiredVersion = 0.1;
 		// VPPAdminTools is a hard dependency: chat commands /psi and their permissions
-		requiredAddons[] = {"DZ_Data", "DZ_Scripts", "DZ_Characters_Headgear", "DZ_Gear_Medical", "DZ_Sounds_Effects", "DZM_VPPAdminToolsScripts"};
+		requiredAddons[] = {"DZ_Data", "DZ_Scripts", "DZ_Characters_Headgear", "DZ_Characters_Zombies", "DZ_Gear_Medical", "DZ_Sounds_Effects", "DZM_VPPAdminToolsScripts"};
 	};
 };
 
@@ -27,6 +27,8 @@ class CfgMods
 		picture = "";
 		action = "";
 		dependencies[] = {"Game", "World", "Mission"};
+		// other mods can check #ifdef PSIZONE (the admin KPK shows the zones)
+		defines[] = {"PSIZONE"};
 
 		class defs
 		{
@@ -53,6 +55,33 @@ class CfgVehicles
 {
 	class Clothing;
 	class PainkillerTablets;
+	class ZmbM_HermitSkinny_Beige;
+	class ZmbM_HermitSkinny_Black;
+	class ZmbM_HermitSkinny_Green;
+	class ZmbM_HermitSkinny_Red;
+
+	// Phantom infected: a vanilla body with the PsiPhantom_Zombie script (one script class per class
+	// name). Spawned only by PsiZone for one victim; scope 1 keeps them out of the economy.
+	class PsiPhantom_Zombie: ZmbM_HermitSkinny_Beige
+	{
+		scope = 1;
+		displayName = "Фантом";
+	};
+	class PsiPhantom_Zombie_Black: ZmbM_HermitSkinny_Black
+	{
+		scope = 1;
+		displayName = "Фантом";
+	};
+	class PsiPhantom_Zombie_Green: ZmbM_HermitSkinny_Green
+	{
+		scope = 1;
+		displayName = "Фантом";
+	};
+	class PsiPhantom_Zombie_Red: ZmbM_HermitSkinny_Red
+	{
+		scope = 1;
+		displayName = "Фантом";
+	};
 
 	// The class names are kept from PSY_Emission, so existing types.xml / trader entries keep working.
 	class psi_helmet: Clothing
@@ -127,21 +156,6 @@ class CfgSoundShaders
 		samples[] = {{"PsiZone\data\sounds\psi_ambient", 1}};
 		volume = 0.6;
 	};
-	class PsiZone_Whisper_Shader: PsiZone_Shader_Base
-	{
-		samples[] = {{"PsiZone\data\sounds\psi_whisper1", 1}, {"PsiZone\data\sounds\psi_whisper2", 1}, {"PsiZone\data\sounds\psi_whisper3", 1}};
-		volume = 0.8;
-	};
-	class PsiZone_PhantomRush_Shader: PsiZone_Shader_Base
-	{
-		samples[] = {{"PsiZone\data\sounds\psi_phantom_rush1", 1}, {"PsiZone\data\sounds\psi_phantom_rush2", 1}};
-		volume = 1;
-	};
-	class PsiZone_PhantomHit_Shader: PsiZone_Shader_Base
-	{
-		samples[] = {{"PsiZone\data\sounds\psi_phantom_hit", 1}};
-		volume = 1;
-	};
 	class PsiZone_Heartbeat_Shader: PsiZone_Shader_Base
 	{
 		samples[] = {{"PsiZone\data\sounds\psi_heartbeat", 1}};
@@ -149,32 +163,20 @@ class CfgSoundShaders
 	};
 };
 
+// Whispers, the phantom's voice and the hit come from the game itself
+// (SpookyArea_Whispering_SoundSet, the infected's own sounds, the player's hit reaction).
 class CfgSoundSets
 {
 	// the same base as PSY_Emission used for its ambient sound
 	class baseCharacter_SoundSet;
 
-	// heard only by the affected player: every psi sound is started on his own client
+	// heard only by the affected player: started on his own client
 	class PsiZone_Ambient_SoundSet: baseCharacter_SoundSet
 	{
 		soundShaders[] = {"PsiZone_Ambient_Shader"};
 	};
-	class PsiZone_Whisper_SoundSet: baseCharacter_SoundSet
-	{
-		soundShaders[] = {"PsiZone_Whisper_Shader"};
-	};
 	class PsiZone_Heartbeat_SoundSet: baseCharacter_SoundSet
 	{
 		soundShaders[] = {"PsiZone_Heartbeat_Shader"};
-	};
-	class PsiZone_PhantomHit_SoundSet: baseCharacter_SoundSet
-	{
-		soundShaders[] = {"PsiZone_PhantomHit_Shader"};
-	};
-	// the rush is played on the phantom itself, so it comes from its direction
-	class PsiZone_PhantomRush_SoundSet: baseCharacter_SoundSet
-	{
-		soundShaders[] = {"PsiZone_PhantomRush_Shader"};
-		spatial = 1;
 	};
 };

@@ -32,7 +32,13 @@ class PsiZoneSettings
 	float DamageMinPerSecond = 0.15;    // health per second right above DamageStartLevel
 	float DamageMaxPerSecond = 3.0;     // health per second at level 100 (100 hp = about half a minute)
 	float DamageCurve = 2.0;            // 1 = linear, 2 = slow at first, fast near 100
-	float ShockPerSecondAtMax = 4.0;    // shock (unconsciousness) per second at level 100, 0 = none
+
+	// ---- shock by the accumulated level (vanilla: unconscious at shock <= 25, awake again from 50) ----
+	float ShockStartLevel = 15;         // below this level psi gives no shock
+	float ShockBeforeKnockout = 70;     // shock right below KnockoutLevel (health of shock 100 - 70 = 30: blurred, still awake)
+	float KnockoutLevel = 95;           // at this level the player falls unconscious (and the damage finishes him)
+	float ShockPerSecond = 8;           // how fast the shock follows the level
+	float TabletsShock = 50;            // the tablets set the shock to exactly this (up or down)
 
 	// ---- protection ----
 	ref array<ref PsiZoneProtection> Protection;
@@ -40,6 +46,8 @@ class PsiZoneSettings
 
 	// ---- phantoms: visible only to the player under psi ----
 	bool PhantomsEnabled = true;
+	int PhantomMode = 1;                // 1 = infected with AI and animations (server), 0 = local gliding models (client)
+	float PhantomMaxLife = 25;          // seconds a phantom infected may run before it dissolves
 	float PhantomMinLevel = 20;         // they come only above this level
 	float PhantomIntervalMax = 40;      // seconds between waves at PhantomMinLevel
 	float PhantomIntervalMin = 8;       // ... and at level 100
@@ -53,14 +61,16 @@ class PsiZoneSettings
 	float PhantomShock = 10;            // shock per hit
 	float PhantomLevelPerHit = 2;       // every hit adds to the psi level
 
-	// client look of the phantoms: local models moved by the script (nobody else sees them)
+	// PhantomMode 1: classes of the phantom infected (they must be PsiPhantom_Zombie, see config.cpp)
+	ref array<string> PhantomZombies;
+	// PhantomMode 0: local models moved by the script
 	ref array<string> PhantomModels;
-	string PhantomParticle = "";        // particle name on the phantom ("" = none), e.g. contaminated_area_gas_around_tiny
+	string PhantomParticle = "contaminated_area_gas_around_tiny"; // green mist on the phantom, "" = none
 
 	// ---- client look ----
 	string FogParticle = "DFRP_FOG_50M_A8_SLOW"; // fog around the player in a zone; needs DFRP_Tuman.pbo, else ignored
 	float EffectsStrength = 1.0;        // post effects multiplier, 0 = off
-	bool HudAlwaysVisible = false;      // false: the brain is shown only with a level above 0 or inside a zone
+	bool HudAlwaysVisible = false;      // false: the brain appears only when psi acts (level above 0)
 	float HudX = 0.935;                 // brain icon position, share of the screen (top left corner)
 	float HudY = 0.80;
 	float HudSize = 0.045;              // icon height, share of the screen height
@@ -75,6 +85,14 @@ class PsiZoneSettings
 		{
 			Protection = new array<ref PsiZoneProtection>();
 			Protection.Insert(new PsiZoneProtection("psi_helmet", 1.0, 0.0));
+		}
+		if (!PhantomZombies)
+		{
+			PhantomZombies = new array<string>();
+			PhantomZombies.Insert("PsiPhantom_Zombie");
+			PhantomZombies.Insert("PsiPhantom_Zombie_Black");
+			PhantomZombies.Insert("PsiPhantom_Zombie_Green");
+			PhantomZombies.Insert("PsiPhantom_Zombie_Red");
 		}
 		if (!PhantomModels)
 		{
@@ -111,6 +129,12 @@ class PsiZoneSettings
 			PhantomSpeed = 1;
 		if (TabletsDuration < 1)
 			TabletsDuration = 1;
+		ShockStartLevel = Math.Clamp(ShockStartLevel, 0, 99);
+		KnockoutLevel = Math.Clamp(KnockoutLevel, ShockStartLevel + 1, 101);
+		ShockBeforeKnockout = Math.Clamp(ShockBeforeKnockout, 0, 74);
+		TabletsShock = Math.Clamp(TabletsShock, 0, 100);
+		if (PhantomMaxLife < 5)
+			PhantomMaxLife = 5;
 	}
 
 	// ---------------------------------------------------------------- file
