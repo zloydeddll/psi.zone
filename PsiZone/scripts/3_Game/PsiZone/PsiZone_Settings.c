@@ -17,7 +17,7 @@ class PsiZoneProtection
 // Missing fields keep their defaults, so the file can be shortened by hand.
 class PsiZoneSettings
 {
-	int Version = 2;
+	int Version = 1;
 
 	// ---- psi level (0..100) ----
 	float TickSeconds = 1.0;            // how often the server checks players
@@ -49,9 +49,6 @@ class PsiZoneSettings
 	float KnockoutHoldMax = 45;
 	float KnockoutReleaseMin = 4;
 	float KnockoutReleaseMax = 8;
-	int KnockoutLongEvery = 3;          // every so many wake-ups one is KnockoutLongMultiplier times longer
-	float KnockoutLongMultiplier = 2;
-	float UnconsciousVolume = 0.5;      // psi sounds through the unconsciousness: share of the player's volume (0 = vanilla silence)
 
 	// ---- protection ----
 	ref array<ref PsiZoneProtection> Protection;
@@ -117,17 +114,6 @@ class PsiZoneSettings
 		}
 	}
 
-	// older files: version 1 listed ordinary infected as phantoms, now only the mummy
-	void Migrate()
-	{
-		if (Version < 2)
-		{
-			PhantomZombies = null;
-			Print("[PsiZone] settings.json: phantoms switched to PsiPhantom_Mummy");
-		}
-		Version = 2;
-	}
-
 	void Clamp()
 	{
 		TickSeconds = Math.Clamp(TickSeconds, 0.25, 10);
@@ -166,10 +152,6 @@ class PsiZoneSettings
 			KnockoutReleaseMin = 1;
 		if (KnockoutReleaseMax < KnockoutReleaseMin)
 			KnockoutReleaseMax = KnockoutReleaseMin;
-		if (KnockoutLongEvery < 0)
-			KnockoutLongEvery = 0;
-		KnockoutLongMultiplier = Math.Clamp(KnockoutLongMultiplier, 1, 10);
-		UnconsciousVolume = Math.Clamp(UnconsciousVolume, 0, 1);
 		if (PhantomMaxLife < 5)
 			PhantomMaxLife = 5;
 	}
@@ -205,7 +187,6 @@ class PsiZoneSettings
 				Print("[PsiZone] !!! settings.json is broken, defaults are used: " + err);
 				s = new PsiZoneSettings();
 			}
-			s.Migrate();
 			s.Defaults();
 			s.Clamp();
 			// rewrite: new fields of an update appear in the file
