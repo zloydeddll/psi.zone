@@ -27,8 +27,8 @@ class CfgMods
 		picture = "";
 		action = "";
 		dependencies[] = {"Game", "World", "Mission"};
-		// other mods can check #ifdef PSIZONE (the admin KPK shows the zones)
-		defines[] = {"PSIZONE"};
+		// other mods check #ifdef PSIZONE (the zones list) and PSIZONE_EDIT (changing zones, PsiZoneApi.SetZone...)
+		defines[] = {"PSIZONE", "PSIZONE_EDIT"};
 
 		class defs
 		{
