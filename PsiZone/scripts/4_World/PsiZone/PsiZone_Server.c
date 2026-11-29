@@ -7,6 +7,7 @@ class PsiZone_PlayerState
 	float m_HelmetWearAcc;      // fractional item damage not applied yet
 	float m_KoPhaseEnd;         // knockout cycle: when the current phase ends (0 = no cycle)
 	bool m_KoReleased;          // in the short awake phase
+	int m_KoWakes;              // wake-ups in this cycle (every KnockoutLongEvery-th one is longer)
 };
 
 // Server side: zones, psi level of every player, damage, phantom scheduling.
@@ -475,6 +476,7 @@ class PsiZone_Server
 		{
 			s.m_KoPhaseEnd = 0;
 			s.m_KoReleased = false;
+			s.m_KoWakes = 0;
 		}
 		if (level <= m_Settings.ShockStartLevel)
 			return;
@@ -496,7 +498,11 @@ class PsiZone_Server
 				{
 					// awake: the shock jumps over the vanilla wake-up threshold (50)
 					p.SetHealth("", "Shock", Math.Max(p.GetHealth("", "Shock"), maxShock * 0.6));
-					s.m_KoPhaseEnd = m_Now + Math.RandomFloatInclusive(m_Settings.KnockoutReleaseMin, m_Settings.KnockoutReleaseMax);
+					float awake = Math.RandomFloatInclusive(m_Settings.KnockoutReleaseMin, m_Settings.KnockoutReleaseMax);
+					s.m_KoWakes++;
+					if (m_Settings.KnockoutLongEvery > 0 && s.m_KoWakes % m_Settings.KnockoutLongEvery == 0)
+						awake *= m_Settings.KnockoutLongMultiplier;
+					s.m_KoPhaseEnd = m_Now + awake;
 				}
 				else
 				{
@@ -684,9 +690,12 @@ class PsiZone_Server
 			return;
 		}
 
-		string cls = "PsiPhantom_Zombie";
+		string cls = "PsiPhantom_Mummy";
 		if (m_Settings.PhantomZombies && m_Settings.PhantomZombies.Count() > 0)
 			cls = m_Settings.PhantomZombies.GetRandomElement();
+		// only phantom classes: anything else (an ordinary infected) becomes the mummy
+		if (!GetGame().IsKindOf(cls, "PsiPhantom_Mummy"))
+			cls = "PsiPhantom_Mummy";
 
 		// a dry spot around the player
 		vector pp = p.GetPosition();
@@ -785,6 +794,8 @@ class PsiZone_Server
 		rpc.Write(st.PhantomMode);
 		rpc.Write(st.PhantomTranslucent);
 		rpc.Write(st.PhantomGhostTexture);
+		rpc.Write(st.UnconsciousVolume);
+		rpc.Write(st.KnockoutLevel);
 		int n = 0;
 		if (st.PhantomModels)
 			n = st.PhantomModels.Count();

@@ -2,7 +2,7 @@ class CfgPatches
 {
 	class PsiZone
 	{
-		units[] = {"psi_helmet", "PSITablets", "PsiPhantom_Mummy", "PsiPhantom_Zombie", "PsiPhantom_Zombie_Black", "PsiPhantom_Zombie_Green", "PsiPhantom_Zombie_Red"};
+		units[] = {"psi_helmet", "PSITablets", "PsiPhantom_Mummy"};
 		weapons[] = {};
 		requiredVersion = 0.1;
 		// VPPAdminTools is a hard dependency: chat commands /psi and their permissions
@@ -55,36 +55,12 @@ class CfgVehicles
 {
 	class Clothing;
 	class PainkillerTablets;
-	class ZmbM_HermitSkinny_Beige;
-	class ZmbM_HermitSkinny_Black;
-	class ZmbM_HermitSkinny_Green;
-	class ZmbM_HermitSkinny_Red;
 	class ZmbM_Mummy;
 
 	// Phantom infected: a vanilla body with the PsiPhantom_Zombie script (one script class per class
 	// name). Spawned only by PsiZone for one victim; scope 1 keeps them out of the economy.
 	// the default phantom (settings PhantomZombies)
 	class PsiPhantom_Mummy: ZmbM_Mummy
-	{
-		scope = 1;
-		displayName = "Фантом";
-	};
-	class PsiPhantom_Zombie: ZmbM_HermitSkinny_Beige
-	{
-		scope = 1;
-		displayName = "Фантом";
-	};
-	class PsiPhantom_Zombie_Black: ZmbM_HermitSkinny_Black
-	{
-		scope = 1;
-		displayName = "Фантом";
-	};
-	class PsiPhantom_Zombie_Green: ZmbM_HermitSkinny_Green
-	{
-		scope = 1;
-		displayName = "Фантом";
-	};
-	class PsiPhantom_Zombie_Red: ZmbM_HermitSkinny_Red
 	{
 		scope = 1;
 		displayName = "Фантом";

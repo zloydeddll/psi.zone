@@ -115,6 +115,8 @@ class PsiZone_Client
 		if (!ctx.Read(c.PhantomMode)) return;
 		if (!ctx.Read(c.PhantomTranslucent)) return;
 		if (!ctx.Read(c.PhantomGhostTexture)) return;
+		if (!ctx.Read(c.UnconsciousVolume)) return;
+		if (!ctx.Read(c.KnockoutLevel)) return;
 		int n;
 		if (!ctx.Read(n)) return;
 		c.PhantomModels = new array<string>();
@@ -275,6 +277,11 @@ class PsiZone_Client
 		float fx = m_Cfg.EffectsStrength;
 		float tintTarget = field * fx;
 		float psiTarget = Math.Clamp(level / 100.0, 0, 1) * fx;
+		// knocked out by psi: the world swims behind the closed eyes
+		bool psiKo = alive && player.IsUnconscious() && level >= m_Cfg.PhantomMinLevel;
+		if (psiKo)
+			psiTarget = Math.Max(psiTarget, 0.85 * fx);
+		UpdateUnconsciousSound(player, psiKo);
 		m_Tint += (tintTarget - m_Tint) * Math.Min(1, dt * 1.5);
 		m_Psi += (psiTarget - m_Psi) * Math.Min(1, dt * 1.0);
 		m_Flash = Math.Max(0, m_Flash - dt * 1.8);
@@ -400,6 +407,26 @@ class PsiZone_Client
 		else
 		{
 			m_HeartTimer = 0;
+		}
+	}
+
+	// vanilla silences every sound while unconscious; knocked out by psi, the psi sounds stay
+	// (muffled by the game's unconscious filter, at UnconsciousVolume of the player's volume)
+	protected bool m_KoSound;
+
+	protected void UpdateUnconsciousSound(PlayerBase player, bool psiKo)
+	{
+		if (psiKo && !m_KoSound && m_Cfg.UnconsciousVolume > 0)
+		{
+			m_KoSound = true;
+			g_Game.GetSoundScene().SetSoundVolume(g_Game.m_volume_sound * m_Cfg.UnconsciousVolume, 2);
+		}
+		else if (!psiKo && m_KoSound)
+		{
+			m_KoSound = false;
+			// awake: vanilla sets the volume back itself; still unconscious (psi let go): silence as vanilla does
+			if (player && player.IsUnconscious())
+				g_Game.GetSoundScene().SetSoundVolume(0, 2);
 		}
 	}
 

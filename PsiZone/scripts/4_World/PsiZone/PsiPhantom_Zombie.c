@@ -311,9 +311,5 @@ class PsiPhantom_Zombie extends ZombieMaleBase
 	}
 };
 
-// the looks: one script class per vanilla model (config classes of the same names, see config.cpp)
-class PsiPhantom_Zombie_Black extends PsiPhantom_Zombie {};
-class PsiPhantom_Zombie_Green extends PsiPhantom_Zombie {};
-class PsiPhantom_Zombie_Red extends PsiPhantom_Zombie {};
 // the mummy body (no glowing eyes: the vanilla mummy light would be seen by everybody)
 class PsiPhantom_Mummy extends PsiPhantom_Zombie {};
