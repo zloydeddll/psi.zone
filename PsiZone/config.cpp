@@ -15,9 +15,9 @@ class CfgMods
 	class PsiZone
 	{
 		dir = "PsiZone";
-		name = "PsiZone";
+		name = "Psi Zone";
 		credits = "Helmet model, textures and ambient sound: PSY_Emission (Steam Workshop, modification allowed by the author)";
-		author = "";
+		author = "ZloyDed.dll";
 		authorID = "0";
 		version = "1.0.0";
 		extra = 0;
