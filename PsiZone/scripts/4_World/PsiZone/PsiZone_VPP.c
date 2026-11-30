@@ -26,6 +26,7 @@ class PsiZoneVPP
 {
 	const static string PERM_MANAGE = "PsiZone:Manage";
 	const static string PERM_PLAYERS = "PsiZone:Players";
+	const static string PERM_WINDOW = "MenuPsiZones";
 
 	static void Say(PlayerBase player, string text)
 	{
@@ -43,6 +44,8 @@ modded class ChatCommandManager
 		// the ChatCommand constructor registers the permission itself
 		AddChatCommand(new PsiZoneChatModule("/psi", 0, PsiZoneVPP.PERM_MANAGE));
 		GetPermissionManager().AddPermissionType({PsiZoneVPP.PERM_PLAYERS});
+		// the «Psi Zones» window of the admin panel: its button permission is the window's class name
+		GetPermissionManager().AddPermissionType({PsiZoneVPP.PERM_WINDOW});
 	}
 };
 

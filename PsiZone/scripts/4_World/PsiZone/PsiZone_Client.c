@@ -92,6 +92,10 @@ class PsiZone_Client
 			ReadHit(ctx);
 		else if (msg == PsiZoneMsg.PHANTOMS_CLEAR)
 			ClearPhantoms();
+		else if (msg == PsiZoneMsg.VPP_DATA)
+			PsiZoneVppData.Read(ctx);
+		else if (msg == PsiZoneMsg.VPP_MSG)
+			PsiZoneVppData.ReadMsg(ctx);
 	}
 
 	protected void ReadConfig(ParamsReadContext ctx)

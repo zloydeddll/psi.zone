@@ -112,6 +112,42 @@ class PsiZoneApi
 		z.m_GrowSeconds = 0;
 	}
 
+	// everything of a zone at once (the VPP window): shape -1 keeps, sizes / strength <= 0 keep, name "" keeps
+	static void Edit(PsiZoneData z, int shape, float radius, float width, float length, float angle, float strength, bool phantoms, string name)
+	{
+		if (shape < 0)
+			shape = z.Shape;
+		if (shape == PsiZoneShape.RECT || shape == PsiZoneShape.OVAL)
+		{
+			float w = z.Width;
+			float l = z.Length;
+			if (z.Shape == PsiZoneShape.CIRCLE)
+			{
+				w = z.Radius * 2;
+				l = z.Radius * 2;
+			}
+			if (width > 0)
+				w = width;
+			if (length > 0)
+				l = length;
+			z.SetShape(shape, w, l, angle);
+		}
+		else
+		{
+			if (z.Shape != PsiZoneShape.CIRCLE)
+				z.Radius = z.BoundRadius();
+			z.SetShape(PsiZoneShape.CIRCLE, 0, 0, 0);
+			if (radius > 0)
+				z.Radius = Math.Clamp(radius, 1, 20000);
+		}
+		if (strength > 0)
+			z.Strength = Math.Clamp(strength, 0.01, 100);
+		z.Phantoms = phantoms;
+		if (name != "")
+			z.Name = name;
+		z.m_GrowSeconds = 0;
+	}
+
 	static string SetEnabled(int id, bool enabled, string who)
 	{
 		if (!IsRunning())

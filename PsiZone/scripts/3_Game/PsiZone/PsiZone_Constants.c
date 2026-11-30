@@ -5,12 +5,29 @@ class PsiZoneMsg
 {
 	// client -> server
 	static const int HELLO = 1;          // the client is ready: send it the config and the zones
+	static const int VPP_REQUEST = 2;    // VPP «Psi Zones» window: send the zones and players
+	static const int VPP_CMD = 3;        // VPP «Psi Zones» window: a command (PsiZoneVppOp)
 	// server -> client
 	static const int CONFIG = 10;        // client part of the settings
 	static const int ZONES = 11;         // the full list of zones (for the ambience and the fog)
 	static const int PHANTOM = 12;       // spawn one phantom for this player only
 	static const int PHANTOM_HIT = 13;   // a phantom reached the player: hit effects
 	static const int PHANTOMS_CLEAR = 14;// remove every phantom (death, /psi clear)
+	static const int VPP_DATA = 15;      // zones + players for the VPP window
+	static const int VPP_MSG = 16;       // a status line for the VPP window
+};
+
+// commands of the VPP «Psi Zones» window
+class PsiZoneVppOp
+{
+	static const int CREATE = 1;
+	static const int APPLY = 2;
+	static const int TOGGLE = 3;
+	static const int SAVE = 4;
+	static const int DELETE = 5;
+	static const int MOVE = 6;
+	static const int LEVEL = 7;      // set the psi level of a player
+	static const int CLEAR_ALL = 8;  // psi level 0 for everybody
 };
 
 // bits of PlayerBase.m_PsiZoneFlags (synchronised)

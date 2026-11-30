@@ -57,6 +57,16 @@ modded class PlayerBase
 		if (!ctx.Read(msg))
 			return;
 
+		if (msg == PsiZoneMsg.VPP_REQUEST || msg == PsiZoneMsg.VPP_CMD)
+		{
+			if (!GetGame().IsServer())
+				return;
+			if (sender && (!GetIdentity() || GetIdentity().GetId() != sender.GetId()))
+				return;
+			PsiZoneVppServer.OnMessage(this, msg, ctx);
+			return;
+		}
+
 		if (msg == PsiZoneMsg.HELLO)
 		{
 			if (!GetGame().IsServer())
