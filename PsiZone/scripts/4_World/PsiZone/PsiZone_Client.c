@@ -5,7 +5,7 @@ class PsiZone_ClientZone
 	vector Position;
 	float Radius;
 	float Strength;
-	int Shape;
+	int ZoneShape;
 	float Width;
 	float Length;
 	float Angle;
@@ -17,7 +17,7 @@ class PsiZone_ClientZone
 		float scale = 1;
 		if (GrowLeft > 0 && GrowTotal > 0)
 			scale = Math.Clamp(1 - GrowLeft / GrowTotal, 0, 1);
-		return PsiZoneShape.Field(Shape, Position, Radius, Width, Length, Angle, scale, pos, edgeFade);
+		return PsiZoneShape.Field(ZoneShape, Position, Radius, Width, Length, Angle, scale, pos, edgeFade);
 	}
 };
 
@@ -143,7 +143,7 @@ class PsiZone_Client
 			if (!ctx.Read(z.Position)) return;
 			if (!ctx.Read(z.Radius)) return;
 			if (!ctx.Read(z.Strength)) return;
-			if (!ctx.Read(z.Shape)) return;
+			if (!ctx.Read(z.ZoneShape)) return;
 			if (!ctx.Read(z.Width)) return;
 			if (!ctx.Read(z.Length)) return;
 			if (!ctx.Read(z.Angle)) return;

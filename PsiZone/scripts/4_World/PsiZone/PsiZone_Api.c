@@ -11,7 +11,7 @@ class PsiZoneApiZone
 	float Radius;
 	float CurrentRadius;     // smaller while a new zone grows
 	float Strength;
-	int Shape;               // PsiZoneShape: 0 circle, 1 rectangle, 2 oval
+	int ZoneShape;               // PsiZoneShape: 0 circle, 1 rectangle, 2 oval
 	float Width;             // rectangle / oval: full sizes in metres and the compass heading of the length
 	float Length;
 	float Angle;
@@ -50,7 +50,7 @@ class PsiZoneApi
 			a.Radius = z.Radius;
 			a.CurrentRadius = z.CurrentRadius(now);
 			a.Strength = z.Strength;
-			a.Shape = z.Shape;
+			a.ZoneShape = z.ZoneShape;
 			a.Width = z.Width;
 			a.Length = z.Length;
 			a.Angle = z.Angle;
@@ -95,13 +95,13 @@ class PsiZoneApi
 	static void Resize(PsiZoneData z, float radius)
 	{
 		radius = Math.Clamp(radius, 1, 20000);
-		if (z.Shape == PsiZoneShape.RECT || z.Shape == PsiZoneShape.OVAL)
+		if (z.ZoneShape == PsiZoneShape.RECT || z.ZoneShape == PsiZoneShape.OVAL)
 		{
 			float half = Math.Max(z.Width, z.Length) * 0.5;
 			if (half > 0)
 			{
 				float k = radius / half;
-				z.SetShape(z.Shape, z.Width * k, z.Length * k, z.Angle);
+				z.SetShape(z.ZoneShape, z.Width * k, z.Length * k, z.Angle);
 			}
 		}
 		else
@@ -116,12 +116,12 @@ class PsiZoneApi
 	static void Edit(PsiZoneData z, int shape, float radius, float width, float length, float angle, float strength, bool phantoms, string name)
 	{
 		if (shape < 0)
-			shape = z.Shape;
+			shape = z.ZoneShape;
 		if (shape == PsiZoneShape.RECT || shape == PsiZoneShape.OVAL)
 		{
 			float w = z.Width;
 			float l = z.Length;
-			if (z.Shape == PsiZoneShape.CIRCLE)
+			if (z.ZoneShape == PsiZoneShape.CIRCLE)
 			{
 				w = z.Radius * 2;
 				l = z.Radius * 2;
@@ -134,7 +134,7 @@ class PsiZoneApi
 		}
 		else
 		{
-			if (z.Shape != PsiZoneShape.CIRCLE)
+			if (z.ZoneShape != PsiZoneShape.CIRCLE)
 				z.Radius = z.BoundRadius();
 			z.SetShape(PsiZoneShape.CIRCLE, 0, 0, 0);
 			if (radius > 0)

@@ -273,9 +273,9 @@ class MenuPsiZones extends AdminHudSubMenu
 		foreach (PsiZoneVppZone z : PsiZoneVppData.s_Zones)
 		{
 			string size = "R " + Math.Round(z.Radius);
-			if (z.Shape == PsiZoneShape.RECT)
+			if (z.ZoneShape == PsiZoneShape.RECT)
 				size = "прям. " + Math.Round(z.Width) + "x" + Math.Round(z.Length);
-			else if (z.Shape == PsiZoneShape.OVAL)
+			else if (z.ZoneShape == PsiZoneShape.OVAL)
 				size = "овал " + Math.Round(z.Width) + "x" + Math.Round(z.Length);
 			string row = "#" + z.Id + " " + z.Name + " | " + size + " | сила " + Fmt(z.Strength);
 			if (z.SecondsLeft >= 0)
@@ -339,7 +339,7 @@ class MenuPsiZones extends AdminHudSubMenu
 		{
 			m_SelId = z.Id;
 			m_EdName.SetText(z.Name);
-			m_Shape = z.Shape;
+			m_Shape = z.ZoneShape;
 			m_EdRadius.SetText(Math.Round(z.Radius).ToString());
 			m_EdWidth.SetText(Math.Round(z.Width).ToString());
 			m_EdLength.SetText(Math.Round(z.Length).ToString());

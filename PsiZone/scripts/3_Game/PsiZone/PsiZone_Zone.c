@@ -105,7 +105,7 @@ class PsiZoneData
 	float Strength = 1.0;     // multiplier of GainPerSecond at the centre
 	bool Phantoms = true;     // phantoms may come to players inside
 	bool Enabled = true;
-	int Shape;                // PsiZoneShape: 0 circle (Radius), 1 rectangle, 2 oval (Width x Length, Angle)
+	int ZoneShape;                // PsiZoneShape: 0 circle (Radius), 1 rectangle, 2 oval (Width x Length, Angle)
 	float Width;
 	float Length;
 	float Angle;
@@ -137,7 +137,7 @@ class PsiZoneData
 
 	float BoundRadius()
 	{
-		return PsiZoneShape.Bound(Shape, Radius, Width, Length);
+		return PsiZoneShape.Bound(ZoneShape, Radius, Width, Length);
 	}
 
 	// 0..1: how strong the field is at a point (flat, height is ignored)
@@ -145,7 +145,7 @@ class PsiZoneData
 	{
 		if (!Enabled)
 			return 0;
-		return PsiZoneShape.Field(Shape, Position, Radius, Width, Length, Angle, GrowScale(now), pos, edgeFade);
+		return PsiZoneShape.Field(ZoneShape, Position, Radius, Width, Length, Angle, GrowScale(now), pos, edgeFade);
 	}
 
 	// a rectangle / oval with sizes; anything else is a circle
@@ -153,7 +153,7 @@ class PsiZoneData
 	{
 		if ((shape == PsiZoneShape.RECT || shape == PsiZoneShape.OVAL) && width > 0 && length > 0)
 		{
-			Shape = shape;
+			ZoneShape = shape;
 			Width = Math.Clamp(width, 2, 40000);
 			Length = Math.Clamp(length, 2, 40000);
 			Angle = angle;
@@ -161,15 +161,15 @@ class PsiZoneData
 		}
 		else
 		{
-			Shape = PsiZoneShape.CIRCLE;
+			ZoneShape = PsiZoneShape.CIRCLE;
 		}
 	}
 
 	// the size as text: "R=150" or "прямоугольник 300x100, 45°"
 	string SizeText()
 	{
-		if (Shape == PsiZoneShape.RECT || Shape == PsiZoneShape.OVAL)
-			return PsiZoneShape.Name(Shape) + " " + Math.Round(Width) + "x" + Math.Round(Length) + " м, " + Math.Round(Angle) + "°";
+		if (ZoneShape == PsiZoneShape.RECT || ZoneShape == PsiZoneShape.OVAL)
+			return PsiZoneShape.Name(ZoneShape) + " " + Math.Round(Width) + "x" + Math.Round(Length) + " м, " + Math.Round(Angle) + "°";
 		return "R=" + Math.Round(Radius);
 	}
 

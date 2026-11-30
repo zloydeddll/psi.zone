@@ -58,7 +58,7 @@ class PsiZoneAddOptions
 	bool Phantoms = true;
 	bool Save;
 	string Name;
-	int Shape = -1;         // -1 = not given
+	int ZoneShape = -1;         // -1 = not given
 	float Width;
 	float Length;
 	float Angle;
@@ -227,8 +227,8 @@ class PsiZoneChatModule extends ChatCommand
 						break;
 					case "shape":
 					case "форма":
-						o.Shape = PsiZoneShape.Parse(val);
-						if (o.Shape < 0)
+						o.ZoneShape = PsiZoneShape.Parse(val);
+						if (o.ZoneShape < 0)
 							o.Error = "форма: rect (прямоугольник), oval (овал) или circle (круг)";
 						break;
 					case "w":
@@ -327,7 +327,7 @@ class PsiZoneChatModule extends ChatCommand
 			PsiZoneVPP.Say(caller, o.Error);
 			return;
 		}
-		int shape = o.Shape;
+		int shape = o.ZoneShape;
 		if (mode == 3)
 			shape = PsiZoneShape.RECT;
 		else if (mode == 4)
@@ -447,15 +447,15 @@ class PsiZoneChatModule extends ChatCommand
 
 	protected void ApplySet(PlayerBase caller, PsiZoneData z, PsiZoneAddOptions o)
 	{
-		int shape = z.Shape;
-		if (o.Shape >= 0)
-			shape = o.Shape;
+		int shape = z.ZoneShape;
+		if (o.ZoneShape >= 0)
+			shape = o.ZoneShape;
 		if (shape == PsiZoneShape.RECT || shape == PsiZoneShape.OVAL)
 		{
 			// from a circle: a square / round box of the same size
 			float w = z.Width;
 			float l = z.Length;
-			if (z.Shape == PsiZoneShape.CIRCLE)
+			if (z.ZoneShape == PsiZoneShape.CIRCLE)
 			{
 				w = z.Radius * 2;
 				l = z.Radius * 2;
@@ -469,7 +469,7 @@ class PsiZoneChatModule extends ChatCommand
 				ang = o.Angle;
 			z.SetShape(shape, w, l, ang);
 		}
-		else if (z.Shape != PsiZoneShape.CIRCLE)
+		else if (z.ZoneShape != PsiZoneShape.CIRCLE)
 		{
 			// back to a circle around the old box
 			z.Radius = z.BoundRadius();

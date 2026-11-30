@@ -818,7 +818,7 @@ class PsiZone_Server
 			rpc.Write(z.Position);
 			rpc.Write(z.Radius);
 			rpc.Write(z.Strength);
-			rpc.Write(z.Shape);
+			rpc.Write(z.ZoneShape);
 			rpc.Write(z.Width);
 			rpc.Write(z.Length);
 			rpc.Write(z.Angle);

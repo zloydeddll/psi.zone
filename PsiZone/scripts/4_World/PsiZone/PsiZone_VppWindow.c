@@ -5,7 +5,7 @@ class PsiZoneVppZone
 {
 	int Id;
 	string Name;
-	int Shape;
+	int ZoneShape;
 	float Radius;
 	float Width;
 	float Length;
@@ -71,7 +71,7 @@ class PsiZoneVppData
 			PsiZoneVppZone z = new PsiZoneVppZone();
 			if (!ctx.Read(z.Id)) return;
 			if (!ctx.Read(z.Name)) return;
-			if (!ctx.Read(z.Shape)) return;
+			if (!ctx.Read(z.ZoneShape)) return;
 			if (!ctx.Read(z.Radius)) return;
 			if (!ctx.Read(z.Width)) return;
 			if (!ctx.Read(z.Length)) return;
@@ -170,7 +170,7 @@ class PsiZoneVppServer
 			}
 			rpc.Write(z.m_Id);
 			rpc.Write(z.Name);
-			rpc.Write(z.Shape);
+			rpc.Write(z.ZoneShape);
 			rpc.Write(z.Radius);
 			rpc.Write(z.Width);
 			rpc.Write(z.Length);
