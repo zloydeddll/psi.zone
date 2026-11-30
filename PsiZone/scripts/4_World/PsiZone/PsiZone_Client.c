@@ -5,25 +5,19 @@ class PsiZone_ClientZone
 	vector Position;
 	float Radius;
 	float Strength;
+	int Shape;
+	float Width;
+	float Length;
+	float Angle;
 	float GrowLeft;     // seconds left to grow
 	float GrowTotal;
 
 	float FieldAt(vector pos, float edgeFade)
 	{
-		float r = Radius;
+		float scale = 1;
 		if (GrowLeft > 0 && GrowTotal > 0)
-			r = Radius * Math.Clamp(1 - GrowLeft / GrowTotal, 0, 1);
-		if (r <= 0)
-			return 0;
-		float dx = pos[0] - Position[0];
-		float dz = pos[2] - Position[2];
-		float d2 = dx * dx + dz * dz;
-		if (d2 > r * r)
-			return 0;
-		if (edgeFade <= 0)
-			return 1;
-		float f = (r - Math.Sqrt(d2)) / (r * edgeFade);
-		return Math.Clamp(f, 0, 1);
+			scale = Math.Clamp(1 - GrowLeft / GrowTotal, 0, 1);
+		return PsiZoneShape.Field(Shape, Position, Radius, Width, Length, Angle, scale, pos, edgeFade);
 	}
 };
 
@@ -104,6 +98,7 @@ class PsiZone_Client
 	{
 		PsiZoneSettings c = new PsiZoneSettings();
 		if (!ctx.Read(c.EffectsStrength)) return;
+		if (!ctx.Read(c.ZoneTint)) return;
 		if (!ctx.Read(c.HudAlwaysVisible)) return;
 		if (!ctx.Read(c.HudX)) return;
 		if (!ctx.Read(c.HudY)) return;
@@ -144,6 +139,10 @@ class PsiZone_Client
 			if (!ctx.Read(z.Position)) return;
 			if (!ctx.Read(z.Radius)) return;
 			if (!ctx.Read(z.Strength)) return;
+			if (!ctx.Read(z.Shape)) return;
+			if (!ctx.Read(z.Width)) return;
+			if (!ctx.Read(z.Length)) return;
+			if (!ctx.Read(z.Angle)) return;
 			if (!ctx.Read(z.GrowLeft)) return;
 			if (!ctx.Read(z.GrowTotal)) return;
 			zones.Insert(z);
@@ -336,7 +335,7 @@ class PsiZone_Client
 				m_PPE.Start();
 				m_PPERunning = true;
 			}
-			m_PPE.SetValues(m_Tint, m_Psi, m_Flash, m_Time);
+			m_PPE.SetValues(m_Tint, m_Psi, m_Flash, m_Time, m_Cfg.ZoneTint);
 		}
 		else if (m_PPERunning)
 		{

@@ -17,6 +17,7 @@ class PsiPhantom_Zombie extends ZombieMaleBase
 	protected PlayerBase m_PsiTarget;
 	protected float m_PsiLife;
 	protected float m_PsiMaxLife = 25;
+	protected float m_PsiSpeed = 2.4;
 	protected float m_PsiAttackCd;
 	protected bool m_PsiHitDone;
 	protected bool m_PsiGone;
@@ -37,10 +38,11 @@ class PsiPhantom_Zombie extends ZombieMaleBase
 
 	// ================================================================= server
 
-	void PsiSetup(PlayerBase target, float maxLife)
+	void PsiSetup(PlayerBase target, float maxLife, float speed)
 	{
 		m_PsiTarget = target;
 		m_PsiMaxLife = maxLife;
+		m_PsiSpeed = speed;
 		int lo, hi;
 		target.GetNetworkID(lo, hi);
 		m_PsiOwnerLow = lo;
@@ -102,7 +104,7 @@ class PsiPhantom_Zombie extends ZombieMaleBase
 		dir[1] = 0;
 		float yaw = dir.VectorToAngles()[0];
 		ic.OverrideAlertLevel(true, true, 4, 1.0);
-		ic.OverrideMovementSpeed(true, 3.0);
+		ic.OverrideMovementSpeed(true, m_PsiSpeed);
 		ic.OverrideTurnSpeed(true, Math.PI2);
 		ic.OverrideHeading(true, yaw * Math.DEG2RAD);
 
@@ -311,9 +313,5 @@ class PsiPhantom_Zombie extends ZombieMaleBase
 	}
 };
 
-// the looks: one script class per vanilla model (config classes of the same names, see config.cpp)
-class PsiPhantom_Zombie_Black extends PsiPhantom_Zombie {};
-class PsiPhantom_Zombie_Green extends PsiPhantom_Zombie {};
-class PsiPhantom_Zombie_Red extends PsiPhantom_Zombie {};
 // the mummy body (no glowing eyes: the vanilla mummy light would be seen by everybody)
 class PsiPhantom_Mummy extends PsiPhantom_Zombie {};

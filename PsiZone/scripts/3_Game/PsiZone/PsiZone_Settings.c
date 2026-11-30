@@ -17,7 +17,7 @@ class PsiZoneProtection
 // Missing fields keep their defaults, so the file can be shortened by hand.
 class PsiZoneSettings
 {
-	int Version = 1;
+	int Version = 2;
 
 	// ---- psi level (0..100) ----
 	float TickSeconds = 1.0;            // how often the server checks players
@@ -58,6 +58,7 @@ class PsiZoneSettings
 	bool PhantomsEnabled = true;
 	int PhantomMode = 1;                // 1 = infected with AI and animations (server), 0 = local gliding models (client)
 	float PhantomMaxLife = 25;          // seconds a phantom infected may run before it dissolves
+	float PhantomRunSpeed = 2.4;        // movement speed of the phantom infected: 3 = full sprint, 2 = run
 	float PhantomMinLevel = 20;         // they come only above this level
 	float PhantomIntervalMax = 40;      // seconds between waves at PhantomMinLevel
 	float PhantomIntervalMin = 8;       // ... and at level 100
@@ -82,6 +83,7 @@ class PsiZoneSettings
 	// ---- client look ----
 	string FogParticle = "DFRP_FOG_50M_A8_SLOW"; // fog around the player in a zone; needs DFRP_Tuman.pbo, else ignored
 	float EffectsStrength = 1.0;        // post effects multiplier, 0 = off
+	float ZoneTint = 1.0;               // yellow colour of the picture inside a zone, 0 = none
 	bool HudAlwaysVisible = false;      // false: the brain appears only when psi acts (level above 0)
 	float HudX = 0.935;                 // brain icon position, share of the screen (top left corner)
 	float HudY = 0.80;
@@ -106,12 +108,20 @@ class PsiZoneSettings
 		if (!PhantomModels)
 		{
 			PhantomModels = new array<string>();
-			PhantomModels.Insert("ZmbM_HermitSkinny_Beige");
-			PhantomModels.Insert("ZmbM_HermitSkinny_Black");
-			PhantomModels.Insert("ZmbF_SurvivorNormal_Blue");
-			PhantomModels.Insert("ZmbM_CommercialPilotOld_Olive");
-			PhantomModels.Insert("Animal_CanisLupus_Grey");
+			PhantomModels.Insert("ZmbM_Mummy");
 		}
+	}
+
+	// version 1 files listed ordinary infected (old men) as phantoms: now only the mummy
+	void Migrate()
+	{
+		if (Version < 2)
+		{
+			PhantomZombies = null;
+			PhantomModels = null;
+			Print("[PsiZone] settings.json: phantoms switched to the mummy");
+		}
+		Version = 2;
 	}
 
 	void Clamp()
@@ -152,6 +162,8 @@ class PsiZoneSettings
 			KnockoutReleaseMin = 1;
 		if (KnockoutReleaseMax < KnockoutReleaseMin)
 			KnockoutReleaseMax = KnockoutReleaseMin;
+		PhantomRunSpeed = Math.Clamp(PhantomRunSpeed, 1, 3);
+		ZoneTint = Math.Clamp(ZoneTint, 0, 2);
 		if (PhantomMaxLife < 5)
 			PhantomMaxLife = 5;
 	}
@@ -187,6 +199,7 @@ class PsiZoneSettings
 				Print("[PsiZone] !!! settings.json is broken, defaults are used: " + err);
 				s = new PsiZoneSettings();
 			}
+			s.Migrate();
 			s.Defaults();
 			s.Clamp();
 			// rewrite: new fields of an update appear in the file

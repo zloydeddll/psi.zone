@@ -1,3 +1,100 @@
+// Zone shapes. Width / Length are full sizes in metres; Angle turns the length axis like a compass
+// heading (0 = length points north, 90 = east). A circle uses only the radius.
+class PsiZoneShape
+{
+	static const int CIRCLE = 0;
+	static const int RECT = 1;
+	static const int OVAL = 2;
+
+	static string Name(int shape)
+	{
+		if (shape == RECT)
+			return "прямоугольник";
+		if (shape == OVAL)
+			return "овал";
+		return "круг";
+	}
+
+	// "rect", "прямоугольник", "oval"... -> shape, -1 = unknown
+	static int Parse(string text)
+	{
+		string t = text;
+		t.ToLower();
+		if (t == "circle" || t == "круг" || t == "c")
+			return CIRCLE;
+		if (t == "rect" || t == "rectangle" || t == "square" || t == "прямоугольник" || t == "квадрат" || t == "прям")
+			return RECT;
+		if (t == "oval" || t == "ellipse" || t == "овал" || t == "эллипс")
+			return OVAL;
+		return -1;
+	}
+
+	// 0..1 at a point (height ignored); scale shrinks the shape while a zone grows
+	static float Field(int shape, vector center, float radius, float width, float length, float angle, float scale, vector pos, float edgeFade)
+	{
+		if (scale <= 0)
+			return 0;
+		float dx = pos[0] - center[0];
+		float dz = pos[2] - center[2];
+		float f;
+		if (shape == RECT || shape == OVAL)
+		{
+			float hw = width * 0.5 * scale;
+			float hl = length * 0.5 * scale;
+			if (hw <= 0 || hl <= 0)
+				return 0;
+			float a = angle * Math.DEG2RAD;
+			float ca = Math.Cos(a);
+			float sa = Math.Sin(a);
+			// local axes: x across (width), z along (length)
+			float lx = dx * ca - dz * sa;
+			float lz = dx * sa + dz * ca;
+			if (shape == RECT)
+			{
+				float ax = Math.AbsFloat(lx);
+				float az = Math.AbsFloat(lz);
+				if (ax > hw || az > hl)
+					return 0;
+				if (edgeFade <= 0)
+					return 1;
+				float e = Math.Min(hw - ax, hl - az);
+				f = e / (Math.Min(hw, hl) * edgeFade);
+			}
+			else
+			{
+				float q = Math.Sqrt((lx / hw) * (lx / hw) + (lz / hl) * (lz / hl));
+				if (q > 1)
+					return 0;
+				if (edgeFade <= 0)
+					return 1;
+				f = (1 - q) / edgeFade;
+			}
+			return Math.Clamp(f, 0, 1);
+		}
+
+		float r = radius * scale;
+		if (r <= 0)
+			return 0;
+		float d2 = dx * dx + dz * dz;
+		if (d2 > r * r)
+			return 0;
+		if (edgeFade <= 0)
+			return 1;
+		f = (r - Math.Sqrt(d2)) / (r * edgeFade);
+		return Math.Clamp(f, 0, 1);
+	}
+
+	// the radius of a circle around the shape (for "nearest", map fitting)
+	static float Bound(int shape, float radius, float width, float length)
+	{
+		if (shape == RECT)
+			return 0.5 * Math.Sqrt(width * width + length * length);
+		if (shape == OVAL)
+			return 0.5 * Math.Max(width, length);
+		return radius;
+	}
+};
+
 // One psi zone. The fields with capital letters are stored in $profile:PsiZone/zones.json;
 // the rest lives only while the server runs.
 class PsiZoneData
@@ -8,6 +105,10 @@ class PsiZoneData
 	float Strength = 1.0;     // multiplier of GainPerSecond at the centre
 	bool Phantoms = true;     // phantoms may come to players inside
 	bool Enabled = true;
+	int Shape;                // PsiZoneShape: 0 circle (Radius), 1 rectangle, 2 oval (Width x Length, Angle)
+	float Width;
+	float Length;
+	float Angle;
 
 	[NonSerialized()]
 	int m_Id;
@@ -20,17 +121,23 @@ class PsiZoneData
 	[NonSerialized()]
 	float m_ExpiresAt;        // 0 = never
 
-	// the radius right now (a fresh zone grows)
-	float CurrentRadius(float now)
+	// 0..1: how far a fresh zone has grown
+	float GrowScale(float now)
 	{
 		if (m_GrowSeconds <= 0)
-			return Radius;
-		float k = (now - m_BornAt) / m_GrowSeconds;
-		if (k >= 1)
-			return Radius;
-		if (k < 0)
-			k = 0;
-		return Radius * k;
+			return 1;
+		return Math.Clamp((now - m_BornAt) / m_GrowSeconds, 0, 1);
+	}
+
+	// the size right now: radius of a circle, the bounding radius of a rectangle / oval
+	float CurrentRadius(float now)
+	{
+		return BoundRadius() * GrowScale(now);
+	}
+
+	float BoundRadius()
+	{
+		return PsiZoneShape.Bound(Shape, Radius, Width, Length);
 	}
 
 	// 0..1: how strong the field is at a point (flat, height is ignored)
@@ -38,27 +145,37 @@ class PsiZoneData
 	{
 		if (!Enabled)
 			return 0;
-		float r = CurrentRadius(now);
-		if (r <= 0)
-			return 0;
-		float dx = pos[0] - Position[0];
-		float dz = pos[2] - Position[2];
-		float d2 = dx * dx + dz * dz;
-		if (d2 > r * r)
-			return 0;
-		if (edgeFade <= 0)
-			return 1;
-		float d = Math.Sqrt(d2);
-		float edge = r * edgeFade;
-		float f = (r - d) / edge;
-		if (f > 1)
-			f = 1;
-		return f;
+		return PsiZoneShape.Field(Shape, Position, Radius, Width, Length, Angle, GrowScale(now), pos, edgeFade);
+	}
+
+	// a rectangle / oval with sizes; anything else is a circle
+	void SetShape(int shape, float width, float length, float angle)
+	{
+		if ((shape == PsiZoneShape.RECT || shape == PsiZoneShape.OVAL) && width > 0 && length > 0)
+		{
+			Shape = shape;
+			Width = Math.Clamp(width, 2, 40000);
+			Length = Math.Clamp(length, 2, 40000);
+			Angle = angle;
+			Radius = BoundRadius();
+		}
+		else
+		{
+			Shape = PsiZoneShape.CIRCLE;
+		}
+	}
+
+	// the size as text: "R=150" or "прямоугольник 300x100, 45°"
+	string SizeText()
+	{
+		if (Shape == PsiZoneShape.RECT || Shape == PsiZoneShape.OVAL)
+			return PsiZoneShape.Name(Shape) + " " + Math.Round(Width) + "x" + Math.Round(Length) + " м, " + Math.Round(Angle) + "°";
+		return "R=" + Math.Round(Radius);
 	}
 
 	string Describe(float now)
 	{
-		string s = "#" + m_Id + " «" + Name + "» R=" + Math.Round(Radius) + " сила=" + Strength;
+		string s = "#" + m_Id + " «" + Name + "» " + SizeText() + " сила=" + Strength;
 		s += " (" + Math.Round(Position[0]) + ", " + Math.Round(Position[2]) + ")";
 		if (!Enabled)
 			s += " [выкл]";
@@ -68,9 +185,9 @@ class PsiZoneData
 			s += " [временная]";
 		if (m_ExpiresAt > 0)
 			s += " [ещё " + Math.Ceil((m_ExpiresAt - now) / 60.0) + " мин]";
-		float cr = CurrentRadius(now);
-		if (cr < Radius)
-			s += " [растёт: " + Math.Round(cr) + " м]";
+		float g = GrowScale(now);
+		if (g < 1)
+			s += " [растёт: " + Math.Round(g * 100) + "%]";
 		return s;
 	}
 };

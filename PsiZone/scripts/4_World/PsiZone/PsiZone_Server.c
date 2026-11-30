@@ -108,7 +108,8 @@ class PsiZone_Server
 		return m_Zones;
 	}
 
-	PsiZoneData AddZone(string name, vector pos, float radius, float strength, bool phantoms, float minutes, float growSeconds, bool temporary)
+	// shape: PsiZoneShape (a rectangle / oval needs width and length in metres, angle = compass heading)
+	PsiZoneData AddZone(string name, vector pos, float radius, float strength, bool phantoms, float minutes, float growSeconds, bool temporary, int shape = 0, float width = 0, float length = 0, float angle = 0)
 	{
 		PsiZoneData z = new PsiZoneData();
 		z.m_Id = m_NextZoneId++;
@@ -118,6 +119,7 @@ class PsiZone_Server
 		pos[1] = GetGame().SurfaceY(pos[0], pos[2]);
 		z.Position = pos;
 		z.Radius = Math.Max(1, radius);
+		z.SetShape(shape, width, length, angle);
 		z.Strength = Math.Max(0, strength);
 		z.Phantoms = phantoms;
 		z.Enabled = true;
@@ -684,9 +686,12 @@ class PsiZone_Server
 			return;
 		}
 
-		string cls = "PsiPhantom_Zombie";
+		string cls = "PsiPhantom_Mummy";
 		if (m_Settings.PhantomZombies && m_Settings.PhantomZombies.Count() > 0)
 			cls = m_Settings.PhantomZombies.GetRandomElement();
+		// only the phantom mummy: any other class (an ordinary infected) is replaced
+		if (!GetGame().IsKindOf(cls, "PsiPhantom_Mummy"))
+			cls = "PsiPhantom_Mummy";
 
 		// a dry spot around the player
 		vector pp = p.GetPosition();
@@ -721,7 +726,7 @@ class PsiZone_Server
 		look[1] = 0;
 		if (look.Length() > 0.01)
 			z.SetDirection(look.Normalized());
-		z.PsiSetup(p, m_Settings.PhantomMaxLife);
+		z.PsiSetup(p, m_Settings.PhantomMaxLife, m_Settings.PhantomRunSpeed);
 		m_Zombies.Insert(z);
 	}
 
@@ -774,6 +779,7 @@ class PsiZone_Server
 		PsiZoneSettings st = m_Settings;
 		ScriptRPC rpc = PsiZoneUtil.Begin(PsiZoneMsg.CONFIG);
 		rpc.Write(st.EffectsStrength);
+		rpc.Write(st.ZoneTint);
 		rpc.Write(st.HudAlwaysVisible);
 		rpc.Write(st.HudX);
 		rpc.Write(st.HudY);
@@ -812,6 +818,10 @@ class PsiZone_Server
 			rpc.Write(z.Position);
 			rpc.Write(z.Radius);
 			rpc.Write(z.Strength);
+			rpc.Write(z.Shape);
+			rpc.Write(z.Width);
+			rpc.Write(z.Length);
+			rpc.Write(z.Angle);
 			// growth: how many seconds are left and the full time
 			float left = 0;
 			if (z.m_GrowSeconds > 0)

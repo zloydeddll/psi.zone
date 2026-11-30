@@ -12,9 +12,12 @@ class PPERequester_PsiZone extends PPERequester_GameplayBase
 	protected float m_Psi;
 	protected float m_Flash;
 	protected float m_Time;
+	protected float m_Yellow;
 
-	void SetValues(float field, float psi, float flash, float time)
+	// yellow: ZoneTint of the settings (colour inside a zone, scaled by the field)
+	void SetValues(float field, float psi, float flash, float time, float yellow = 1)
 	{
+		m_Yellow = Math.Clamp(yellow, 0, 2);
 		m_Field = Math.Clamp(field, 0, 1);
 		m_Psi = Math.Clamp(psi, 0, 1);
 		m_Flash = Math.Clamp(flash, 0, 1);
@@ -24,6 +27,14 @@ class PPERequester_PsiZone extends PPERequester_GameplayBase
 
 	protected void Apply()
 	{
+		// inside a zone the picture turns yellow (multiplier per channel; blue goes down most).
+		// The vignette colour is not touched: the unconscious screen stays the game's own.
+		float y = Math.Clamp(m_Field * m_Yellow, 0, 2);
+		float r = 1 - 0.02 * y;
+		float g = 1 - 0.10 * y;
+		float b = 1 - 0.45 * y;
+		SetTargetValueColor(PostProcessEffectType.Glow, PPEGlow.PARAM_COLORIZATIONCOLOR, {r, g, b, 0.0}, LAYER, PPOperators.MULTIPLICATIVE);
+
 		// pulse: faster and deeper with the level
 		float speed = 1.2 + 3.5 * m_Psi;
 		float pulse = 0.5 + 0.5 * Math.Sin(m_Time * speed);

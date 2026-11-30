@@ -11,6 +11,10 @@ class PsiZoneApiZone
 	float Radius;
 	float CurrentRadius;     // smaller while a new zone grows
 	float Strength;
+	int Shape;               // PsiZoneShape: 0 circle, 1 rectangle, 2 oval
+	float Width;             // rectangle / oval: full sizes in metres and the compass heading of the length
+	float Length;
+	float Angle;
 	bool Enabled;
 	bool Phantoms;
 	bool Temporary;          // created by a command, gone after a restart
@@ -46,6 +50,10 @@ class PsiZoneApi
 			a.Radius = z.Radius;
 			a.CurrentRadius = z.CurrentRadius(now);
 			a.Strength = z.Strength;
+			a.Shape = z.Shape;
+			a.Width = z.Width;
+			a.Length = z.Length;
+			a.Angle = z.Angle;
 			a.Enabled = z.Enabled;
 			a.Phantoms = z.Phantoms;
 			a.Temporary = z.m_Temporary;
@@ -75,16 +83,33 @@ class PsiZoneApi
 		if (!z)
 			return "зона #" + id + " не найдена";
 		if (radius > 0)
-		{
-			z.Radius = Math.Clamp(radius, 1, 20000);
-			// no new growth: the zone simply takes the new size
-			z.m_GrowSeconds = 0;
-		}
+			PsiZoneApi.Resize(z, radius);
 		if (strength > 0)
 			z.Strength = Math.Clamp(strength, 0.01, 100);
 		srv.ZoneChanged(z);
 		srv.Log(who + " changed zone: " + z.Describe(srv.Now()));
 		return "";
+	}
+
+	// a circle takes the radius; a rectangle / oval is scaled so that its longer half-size equals it
+	static void Resize(PsiZoneData z, float radius)
+	{
+		radius = Math.Clamp(radius, 1, 20000);
+		if (z.Shape == PsiZoneShape.RECT || z.Shape == PsiZoneShape.OVAL)
+		{
+			float half = Math.Max(z.Width, z.Length) * 0.5;
+			if (half > 0)
+			{
+				float k = radius / half;
+				z.SetShape(z.Shape, z.Width * k, z.Length * k, z.Angle);
+			}
+		}
+		else
+		{
+			z.Radius = radius;
+		}
+		// no new growth: the zone simply takes the new size
+		z.m_GrowSeconds = 0;
 	}
 
 	static string SetEnabled(int id, bool enabled, string who)
