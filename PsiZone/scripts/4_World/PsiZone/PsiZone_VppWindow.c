@@ -220,11 +220,16 @@ class PsiZoneVppServer
 			if (!ctx.Read(shape) || !ctx.Read(radius) || !ctx.Read(width) || !ctx.Read(length)) return;
 			if (!ctx.Read(angle) || !ctx.Read(faceAngle) || !ctx.Read(strength) || !ctx.Read(minutes)) return;
 			if (!ctx.Read(grow) || !ctx.Read(phantoms) || !ctx.Read(save) || !ctx.Read(name) || !ctx.Read(ahead)) return;
+			bool atPoint;
+			float px, pz;
+			if (!ctx.Read(atPoint) || !ctx.Read(px) || !ctx.Read(pz)) return;
 
 			vector dir = p.GetDirection();
 			dir[1] = 0;
 			dir.Normalize();
 			vector pos = p.GetPosition() + dir * Math.Max(0, ahead);
+			if (atPoint)
+				pos = Vector(px, 0, pz);
 			if (faceAngle)
 			{
 				angle = dir.VectorToAngles()[0];
@@ -307,7 +312,13 @@ class PsiZoneVppServer
 			string ename;
 			if (!ctx.Read(eshape) || !ctx.Read(eradius) || !ctx.Read(ewidth) || !ctx.Read(elength)) return;
 			if (!ctx.Read(eangle) || !ctx.Read(estrength) || !ctx.Read(ephantoms) || !ctx.Read(ename)) return;
+			bool ehasPos;
+			float ex, ez;
+			if (!ctx.Read(ehasPos) || !ctx.Read(ex) || !ctx.Read(ez)) return;
 			PsiZoneApi.Edit(zone, eshape, eradius, ewidth, elength, eangle, estrength, ephantoms, ename);
+			// a new centre (map double click / X Z fields), only if it really moved
+			if (ehasPos && (Math.AbsFloat(ex - zone.Position[0]) > 0.5 || Math.AbsFloat(ez - zone.Position[2]) > 0.5))
+				zone.Position = Vector(ex, GetGame().SurfaceY(ex, ez), ez);
 			srv.ZoneChanged(zone);
 			srv.Log(who + " changed zone: " + zone.Describe(srv.Now()));
 			Say(p, "Изменена " + zone.Describe(srv.Now()));

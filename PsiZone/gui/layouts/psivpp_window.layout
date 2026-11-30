@@ -1,7 +1,7 @@
 FrameWidgetClass rootFrame {
  clipchildren 1
  color 0 0 0 0
- size 0.46 0.64
+ size 0.72 0.66
  halign center_ref
  valign center_ref
  hexactpos 1
