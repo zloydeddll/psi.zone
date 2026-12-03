@@ -160,7 +160,8 @@ class MenuPsiZones extends AdminHudSubMenu
 
 	// ---------------------------------------------------------------- widget helpers
 
-	// a thin frame around a block (list, map, text): drawn just outside the block, clicks pass through
+	// a thin rim behind a map: ONE panel a little bigger than the block (the engine caps how many widgets all
+	// mods together may create, a 5-widget frame per block ate that up)
 	protected void Box(float x, float y, float w, float h)
 	{
 		if (!m_Content)
@@ -168,8 +169,8 @@ class MenuPsiZones extends AdminHudSubMenu
 		Widget b = GetGame().GetWorkspace().CreateWidgets(DIR + "psivpp_box.layout", m_Content);
 		if (!b)
 			return;
-		b.SetPos(x - 0.004, y - 0.006);
-		b.SetSize(w + 0.008, h + 0.012);
+		b.SetPos(x - 0.002, y - 0.003);
+		b.SetSize(w + 0.004, h + 0.006);
 	}
 
 	protected Widget Make(string file, float x, float y, float w, float h)
@@ -213,7 +214,6 @@ class MenuPsiZones extends AdminHudSubMenu
 
 	protected TextListboxWidget MkList(float x, float y, float w, float h)
 	{
-		Box(x, y, w, h);
 		return TextListboxWidget.Cast(Make("psivpp_list.layout", x, y, w, h));
 	}
 
