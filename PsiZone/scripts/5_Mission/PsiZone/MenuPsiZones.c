@@ -323,7 +323,7 @@ class MenuPsiZones extends AdminHudSubMenu
 			if (z.SecondsLeft >= 0)
 				row += " | " + TimeText(Math.Max(0, z.SecondsLeft - Math.Floor(age)));
 			else if (z.Temporary)
-				row += " | до рестарта";
+				row += " | не сохранена: «Сохранить»";
 			if (!z.Enabled)
 				row += " | выкл";
 			if (z.Inside > 0)
