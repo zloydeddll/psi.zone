@@ -454,16 +454,21 @@ class PsiZone_Server
 
 		p.PsiZone_SetState(s.m_Level, field, flags);
 
-		// phantoms
-		if (m_Settings.PhantomsEnabled && phantomZone && effective > 0 && s.m_Level >= m_Settings.PhantomMinLevel)
+		// phantoms: only while psi really acts on the player
+		bool phantomsAct = m_Settings.PhantomsEnabled && phantomZone && effective > 0 && s.m_Level >= m_Settings.PhantomMinLevel;
+		if (phantomsAct)
 		{
 			if (m_Now >= s.m_NextPhantomAt)
 				SpawnWave(p, s);
 		}
-		else if (s.m_NextPhantomAt < m_Now + 5)
+		else
 		{
+			// helmet, tablets, out of the zone, low level: the phantoms already running go away
+			if (s.m_ActivePhantoms > 0)
+				ClearPhantoms(p, s);
 			// leaving and coming back does not bring a wave at once
-			s.m_NextPhantomAt = m_Now + 5;
+			if (s.m_NextPhantomAt < m_Now + 5)
+				s.m_NextPhantomAt = m_Now + 5;
 		}
 	}
 
@@ -568,6 +573,9 @@ class PsiZone_Server
 				continue;
 			float w;
 			float prot = m_Settings.GetProtection(item, w);
+			// a helmet with an empty or missing battery is just a helmet
+			if (prot > 0 && m_Settings.GearNeedsPower && item.GetCompEM() && !item.GetCompEM().IsWorking())
+				continue;
 			if (prot > bestProt)
 			{
 				bestProt = prot;

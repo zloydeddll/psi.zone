@@ -95,6 +95,7 @@ class MenuPsiZones extends AdminHudSubMenu
 		m_BtnClearAll = MkButton("Всем 0", 0.23, 0.905, 0.07, 0.055);
 
 		// middle: the map (double click = the point for «Центр в точку» / «Создать в точке»)
+		Box(0.31, 0.0, 0.315, 0.92);
 		m_Map = MapWidget.Cast(Make("psivpp_map.layout", 0.31, 0.0, 0.315, 0.92));
 		if (m_Map)
 		{
@@ -159,6 +160,18 @@ class MenuPsiZones extends AdminHudSubMenu
 
 	// ---------------------------------------------------------------- widget helpers
 
+	// a thin frame around a block (list, map, text): drawn just outside the block, clicks pass through
+	protected void Box(float x, float y, float w, float h)
+	{
+		if (!m_Content)
+			return;
+		Widget b = GetGame().GetWorkspace().CreateWidgets(DIR + "psivpp_box.layout", m_Content);
+		if (!b)
+			return;
+		b.SetPos(x - 0.004, y - 0.006);
+		b.SetSize(w + 0.008, h + 0.012);
+	}
+
 	protected Widget Make(string file, float x, float y, float w, float h)
 	{
 		Widget wd = GetGame().GetWorkspace().CreateWidgets(DIR + file, m_Content);
@@ -200,6 +213,7 @@ class MenuPsiZones extends AdminHudSubMenu
 
 	protected TextListboxWidget MkList(float x, float y, float w, float h)
 	{
+		Box(x, y, w, h);
 		return TextListboxWidget.Cast(Make("psivpp_list.layout", x, y, w, h));
 	}
 

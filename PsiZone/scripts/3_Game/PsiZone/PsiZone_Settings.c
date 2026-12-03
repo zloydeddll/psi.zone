@@ -52,6 +52,7 @@ class PsiZoneSettings
 
 	// ---- protection ----
 	ref array<ref PsiZoneProtection> Protection;
+	bool GearNeedsPower = true;         // gear with a battery slot (the psi helmet) protects only while it is powered
 	float TabletsDuration = 60;         // seconds; full protection while active
 
 	// ---- phantoms: visible only to the player under psi ----

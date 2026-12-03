@@ -70,7 +70,7 @@ class CfgVehicles
 	{
 		scope = 2;
 		displayName = "Пси-шлем";
-		descriptionShort = "Опытный образец, собранный учёными для защиты от пси-излучения. Пока шлем цел, пси-поле не накапливается.";
+		descriptionShort = "Опытный образец, собранный учёными для защиты от пси-излучения. Работает от батарейки 9В: пока шлем цел и заряжен, пси-поле не накапливается.";
 		model = "\PsiZone\data\psi_helmet_g.p3d";
 		inventorySlot[] = {"Headgear"};
 		simulation = "clothing";
@@ -79,6 +79,17 @@ class CfgVehicles
 		weight = 1300;
 		hiddenSelections[] = {"camoGround", "camoMale", "camoFemale"};
 		hiddenSelectionsTextures[] = {"PsiZone\data\psi_helmet_co.paa", "PsiZone\data\psi_helmet_co.paa", "PsiZone\data\psi_helmet_co.paa"};
+		// a 9V battery (the headtorch slot); the helmet switches itself on while worn
+		attachments[] = {"BatteryD"};
+		class EnergyManager
+		{
+			hasIcon = 1;
+			autoSwitchOff = 1;
+			energyUsagePerSecond = 0.004;
+			plugType = 1;
+			attachmentAction = 1;
+			updateInterval = 15;
+		};
 		class ClothingTypes
 		{
 			male = "\PsiZone\data\psi_helmet.p3d";

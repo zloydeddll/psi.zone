@@ -1,9 +1,9 @@
 // Psi post effects of the local player. Driven every frame by PsiZone_Client.SetValues():
-//  field  0..1  inside a zone: a light ripple of the air (even when protected)
+//  field  0..1  inside a zone: a light breathing of the lens (even when protected)
 //  psi    0..1  accumulated level: the ripple grows, pulsing chromatic aberration, lens distortion, blur
 //  flash  0..1  a phantom hit: a burst of ripple and blur, fades by itself
 // No colour, no vignette, no overlay: the game's own screens (unconsciousness, hits) stay as they are.
-// The ripple is the engine's WetDistort material (waves over the picture). Own priority layer 870.
+// Own priority layer 870.
 class PPERequester_PsiZone extends PPERequester_GameplayBase
 {
 	static const int LAYER = 870;
@@ -39,30 +39,13 @@ class PPERequester_PsiZone extends PPERequester_GameplayBase
 		float speed = 1.2 + 3.5 * m_Psi;
 		float pulse = 0.5 + 0.5 * Math.Sin(m_Time * speed);
 
-		// ripple: strength of the waves over the whole screen
-		float ripple = 0.15 * m_Field + 0.75 * m_Psi * (0.6 + 0.4 * pulse) + 0.8 * m_Flash;
-		ripple = Math.Clamp(ripple, 0, 1);
-		SetTargetValueFloat(PostProcessEffectType.WetDistort, PPEWetDistort.PARAM_EFFPOWERTOP, false, ripple, LAYER, PPOperators.HIGHEST);
-		SetTargetValueFloat(PostProcessEffectType.WetDistort, PPEWetDistort.PARAM_EFFPOWERBOTTOM, false, ripple, LAYER, PPOperators.HIGHEST);
-		// wave size: 0.004 (a shimmer) .. 0.016 (the world swims)
-		float amp = 0.004 + 0.012 * Math.Max(m_Psi, m_Flash);
-		SetTargetValueFloat(PostProcessEffectType.WetDistort, PPEWetDistort.PARAM_WAVEAMPX1, false, amp, LAYER, PPOperators.SET);
-		SetTargetValueFloat(PostProcessEffectType.WetDistort, PPEWetDistort.PARAM_WAVEAMPX2, false, amp * 0.8, LAYER, PPOperators.SET);
-		SetTargetValueFloat(PostProcessEffectType.WetDistort, PPEWetDistort.PARAM_WAVEAMPY1, false, amp * 1.2, LAYER, PPOperators.SET);
-		SetTargetValueFloat(PostProcessEffectType.WetDistort, PPEWetDistort.PARAM_WAVEAMPY2, false, amp, LAYER, PPOperators.SET);
-		// slow waves at first, faster with the level
-		float wspd = 1.0 + 3.0 * m_Psi;
-		SetTargetValueFloat(PostProcessEffectType.WetDistort, PPEWetDistort.PARAM_WAVSPDX1, false, wspd * 1.1, LAYER, PPOperators.SET);
-		SetTargetValueFloat(PostProcessEffectType.WetDistort, PPEWetDistort.PARAM_WAVSPDX2, false, wspd, LAYER, PPOperators.SET);
-		SetTargetValueFloat(PostProcessEffectType.WetDistort, PPEWetDistort.PARAM_WAVSPDY1, false, wspd * 0.7, LAYER, PPOperators.SET);
-		SetTargetValueFloat(PostProcessEffectType.WetDistort, PPEWetDistort.PARAM_WAVSPDY2, false, wspd * 0.5, LAYER, PPOperators.SET);
-
+		// no WetDistort: it draws light and dark stripes over the whole screen. The "air" is the lens distortion below.
 		// colour fringes, only with the level
 		float ab = 0.4 * m_Psi * (0.4 + 0.6 * pulse) + 0.6 * m_Flash;
 		SetTargetValueFloat(PostProcessEffectType.ChromAber, PPEChromAber.PARAM_POWERX, false, ab, LAYER, PPOperators.ADD);
 		SetTargetValueFloat(PostProcessEffectType.ChromAber, PPEChromAber.PARAM_POWERY, false, ab, LAYER, PPOperators.ADD);
 
-		float dist = 0.25 * m_Psi * pulse + 0.2 * m_Flash;
+		float dist = 0.03 * m_Field * (0.5 + 0.5 * pulse) + 0.25 * m_Psi * pulse + 0.2 * m_Flash;
 		SetTargetValueFloat(PostProcessEffectType.Distort, PPEDistort.PARAM_DISTORT, false, dist, LAYER, PPOperators.ADD);
 
 		float blur = 0;
