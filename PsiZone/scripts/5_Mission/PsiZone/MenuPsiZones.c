@@ -118,7 +118,7 @@ class MenuPsiZones extends AdminHudSubMenu
 		float lw = 0.13;
 		float h = 0.048;
 		MkLabel("Имя", lx, 0.045, lw, h);
-		m_EdName = MkEdit(ix, 0.045, iw, h);
+		m_EdName = MkLongEdit(ix, 0.045, iw, h);
 		MkLabel("Форма", lx, 0.103, lw, h);
 		m_BtnShape = MkButton("", ix, 0.103, iw, h);
 		MkLabel("Радиус, м", lx, 0.161, lw, h);
@@ -196,6 +196,36 @@ class MenuPsiZones extends AdminHudSubMenu
 		return EditBoxWidget.Cast(Make("psivpp_edit.layout", x, y, w, h));
 	}
 
+	// fields for long text: the text is broken into lines inside the box, the mouse wheel scrolls it
+	protected ref array<ref PsiVppTextBox> m_Boxes = new array<ref PsiVppTextBox>();
+
+	protected EditBoxWidget MkLongEdit(float x, float y, float w, float h)
+	{
+		Widget root = Make("psivpp_tbox.layout", x, y, w, h);
+		if (!root)
+			return MkEdit(x, y, w, h);
+		PsiVppTextBox box = new PsiVppTextBox(root);
+		if (!box.m_Input)
+			return null;
+		m_Boxes.Insert(box);
+		return box.m_Input;
+	}
+
+	override bool OnMouseWheel(Widget w, int x, int y, int wheel)
+	{
+		foreach (PsiVppTextBox box : m_Boxes)
+		{
+			if (!box.Owns(w))
+				continue;
+			if (wheel > 0)
+				box.Scroll(-1);
+			else
+				box.Scroll(1);
+			return true;
+		}
+		return super.OnMouseWheel(w, x, y, wheel);
+	}
+
 	protected ButtonWidget MkButton(string text, float x, float y, float w, float h)
 	{
 		ButtonWidget b = ButtonWidget.Cast(Make("psivpp_button.layout", x, y, w, h));
@@ -247,6 +277,8 @@ class MenuPsiZones extends AdminHudSubMenu
 		super.OnUpdate(timeslice);
 		if (!m_Init || !IsSubMenuVisible())
 			return;
+		foreach (PsiVppTextBox syncBox : m_Boxes)
+			syncBox.Sync();
 		// fresh data every 5 s while open, timers redrawn every second
 		m_RefreshIn -= timeslice;
 		if (m_RefreshIn <= 0)
