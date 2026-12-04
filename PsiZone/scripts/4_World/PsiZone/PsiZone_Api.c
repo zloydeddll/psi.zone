@@ -73,6 +73,28 @@ class PsiZoneApi
 		}
 	}
 
+	// the psi strength at a point (the strongest zone there, field x zone strength; 0 = outside every zone).
+	// For other mods, e.g. bots that suffer in the field
+	static float StrengthAt(vector pos)
+	{
+		if (!IsRunning())
+			return 0;
+		PsiZone_Server srv = PsiZone_Server.Get();
+		float now = srv.Now();
+		float edge = srv.GetSettings().EdgeFade;
+		float best = 0;
+		foreach (PsiZoneData z : srv.GetZones())
+		{
+			float f = z.FieldAt(pos, now, edge);
+			if (f <= 0)
+				continue;
+			float st = f * z.Strength;
+			if (st > best)
+				best = st;
+		}
+		return best;
+	}
+
 	// radius / strength of a zone; a value <= 0 keeps the old one. "" = ok, else the reason in Russian
 	static string SetZone(int id, float radius, float strength, string who)
 	{
