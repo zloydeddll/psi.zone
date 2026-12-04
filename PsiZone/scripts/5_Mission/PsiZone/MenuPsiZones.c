@@ -83,6 +83,13 @@ class MenuPsiZones extends AdminHudSubMenu
 		m_TitlePanel = M_SUB_WIDGET.FindAnyWidget("Header");
 		m_closeButton = ButtonWidget.Cast(M_SUB_WIDGET.FindAnyWidget("BtnClose"));
 		m_Content = M_SUB_WIDGET.FindAnyWidget("Content");
+		// one cursor bar and one measuring text shared by all the text fields of the window
+		if (m_Content)
+		{
+			Widget sharedCaret = GetGame().GetWorkspace().CreateWidgets(DIR + "psivpp_caret.layout", m_Content);
+			TextWidget sharedMeasure = TextWidget.Cast(GetGame().GetWorkspace().CreateWidgets(DIR + "psivpp_measure.layout", m_Content));
+			PsiVppTextBox.SetShared(sharedCaret, sharedMeasure);
+		}
 
 		// left: zones and players
 		MkLabel("Зоны", 0.0, 0.0, 0.3, 0.04);
@@ -235,11 +242,8 @@ class MenuPsiZones extends AdminHudSubMenu
 
 	protected void SetButtonText(ButtonWidget b, string text)
 	{
-		if (!b)
-			return;
-		TextWidget t = TextWidget.Cast(b.FindAnyWidget("Label"));
-		if (t)
-			t.SetText(text);
+		if (b)
+			b.SetText(text);
 	}
 
 	protected TextListboxWidget MkList(float x, float y, float w, float h)
@@ -272,11 +276,53 @@ class MenuPsiZones extends AdminHudSubMenu
 		m_RefreshIn = 0;
 	}
 
+
+	// ---- moving the window by its header (own dragging: the engine's drag left a ghost of the header)
+	protected bool m_WinDrag;
+	protected bool m_WinMouseWas;
+	protected int m_WinDragX;
+	protected int m_WinDragY;
+	protected float m_WinStartX;
+	protected float m_WinStartY;
+
+	protected void UpdateWindowDrag()
+	{
+		if (!M_SUB_WIDGET || !m_TitlePanel)
+			return;
+		bool down = (GetMouseState(MouseState.LEFT) & MB_PRESSED_MASK) != 0;
+		int mx;
+		int my;
+		GetMousePos(mx, my);
+		if (down && !m_WinMouseWas)
+		{
+			float hx;
+			float hy;
+			float hw;
+			float hh;
+			m_TitlePanel.GetScreenPos(hx, hy);
+			m_TitlePanel.GetScreenSize(hw, hh);
+			// the close button at the right end is not a handle
+			if (mx >= hx && mx <= hx + hw - 40 && my >= hy && my <= hy + hh)
+			{
+				m_WinDrag = true;
+				m_WinDragX = mx;
+				m_WinDragY = my;
+				M_SUB_WIDGET.GetPos(m_WinStartX, m_WinStartY);
+			}
+		}
+		if (!down)
+			m_WinDrag = false;
+		if (m_WinDrag)
+			M_SUB_WIDGET.SetPos(m_WinStartX + mx - m_WinDragX, m_WinStartY + my - m_WinDragY);
+		m_WinMouseWas = down;
+	}
+
 	override void OnUpdate(float timeslice)
 	{
 		super.OnUpdate(timeslice);
 		if (!m_Init || !IsSubMenuVisible())
 			return;
+		UpdateWindowDrag();
 		foreach (PsiVppTextBox syncBox : m_Boxes)
 			syncBox.Sync();
 		// fresh data every 5 s while open, timers redrawn every second
