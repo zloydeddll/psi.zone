@@ -147,8 +147,10 @@ class PsiZoneChatModule extends ChatCommand
 				CmdSave(caller, tok);
 				return;
 			case "reload":
-				srv.Reload();
-				PsiZoneVPP.Say(caller, "настройки и zones.json перечитаны, зон: " + srv.GetZones().Count());
+				if (srv.Reload())
+					PsiZoneVPP.Say(caller, "настройки и zones.json перечитаны, зон: " + srv.GetZones().Count());
+				else
+					PsiZoneVPP.Say(caller, "zones.json не загружен. Активные зоны сохранены в памяти, запись заблокирована до успешного /psi reload.");
 				return;
 			case "info":
 				CmdInfo(caller);
@@ -611,8 +613,10 @@ class PsiZoneChatModule extends ChatCommand
 		PsiZoneData z = Pick(caller, tok);
 		if (!z)
 			return;
-		PsiZone_Server.Get().MakePersistent(z);
-		PsiZoneVPP.Say(caller, "сохранена в zones.json: " + z.Describe(PsiZone_Server.Get().Now()));
+		if (PsiZone_Server.Get().MakePersistent(z))
+			PsiZoneVPP.Say(caller, "сохранена в zones.json: " + z.Describe(PsiZone_Server.Get().Now()));
+		else
+			PsiZoneVPP.Say(caller, "Не удалось сохранить зону в zones.json. Подробности в журнале сервера.");
 	}
 
 	protected void CmdInfo(PlayerBase caller)

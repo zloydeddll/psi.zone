@@ -271,6 +271,13 @@ class MenuPsiZones extends AdminHudSubMenu
 		return (Math.Round(v * 100) / 100.0).ToString();
 	}
 
+	protected float EditedNumber(EditBoxWidget input, float original, float unchanged)
+	{
+		if (input.GetText().Trim() == original.ToString())
+			return unchanged;
+		return Num(input, unchanged);
+	}
+
 	// ---------------------------------------------------------------- data
 
 	override void ShowSubMenu()
@@ -463,11 +470,11 @@ class MenuPsiZones extends AdminHudSubMenu
 			m_SelId = z.Id;
 			m_EdName.SetText(z.Name);
 			m_Shape = z.ZoneShape;
-			m_EdRadius.SetText(Math.Round(z.Radius).ToString());
-			m_EdWidth.SetText(Math.Round(z.Width).ToString());
-			m_EdLength.SetText(Math.Round(z.Length).ToString());
-			m_EdAngle.SetText(Math.Round(z.Angle).ToString());
-			m_EdPower.SetText(Fmt(z.Strength));
+			m_EdRadius.SetText(z.Radius.ToString());
+			m_EdWidth.SetText(z.Width.ToString());
+			m_EdLength.SetText(z.Length.ToString());
+			m_EdAngle.SetText(z.Angle.ToString());
+			m_EdPower.SetText(z.Strength.ToString());
 			m_EdX.SetText(Math.Round(z.X).ToString());
 			m_EdZ.SetText(Math.Round(z.Z).ToString());
 			m_HasPoint = false;
@@ -624,11 +631,11 @@ class MenuPsiZones extends AdminHudSubMenu
 		ScriptRPC rpc = PsiZoneVppData.Command(PsiZoneVppOp.APPLY);
 		rpc.Write(z.Id);
 		rpc.Write(m_Shape);
-		rpc.Write(Num(m_EdRadius, 0));
-		rpc.Write(Num(m_EdWidth, 0));
-		rpc.Write(Num(m_EdLength, 0));
-		rpc.Write(Num(m_EdAngle, z.Angle));
-		rpc.Write(Num(m_EdPower, 0));
+		rpc.Write(EditedNumber(m_EdRadius, z.Radius, 0));
+		rpc.Write(EditedNumber(m_EdWidth, z.Width, 0));
+		rpc.Write(EditedNumber(m_EdLength, z.Length, 0));
+		rpc.Write(EditedNumber(m_EdAngle, z.Angle, z.Angle));
+		rpc.Write(EditedNumber(m_EdPower, z.Strength, 0));
 		rpc.Write(m_Phantoms);
 		rpc.Write(m_EdName.GetText().Trim());
 		// the centre: from the X / Z fields (a map double click fills them)

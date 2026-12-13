@@ -336,8 +336,10 @@ class PsiZoneVppServer
 		}
 		else if (op == PsiZoneVppOp.SAVE)
 		{
-			srv.MakePersistent(zone);
-			Say(p, "Сохранена в zones.json: " + zone.Describe(srv.Now()));
+			if (srv.MakePersistent(zone))
+				Say(p, "Сохранена в zones.json: " + zone.Describe(srv.Now()));
+			else
+				Say(p, "Не удалось сохранить зону в zones.json. Подробности в журнале сервера.");
 		}
 		else if (op == PsiZoneVppOp.DELETE)
 		{

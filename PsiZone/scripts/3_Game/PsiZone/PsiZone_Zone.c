@@ -109,6 +109,8 @@ class PsiZoneData
 	float Width;
 	float Length;
 	float Angle;
+	int ExpiresOnUtcDay;
+	int ExpiresAtUtcSecond;
 
 	[NonSerialized()]
 	int m_Id;
@@ -120,6 +122,59 @@ class PsiZoneData
 	float m_GrowSeconds;
 	[NonSerialized()]
 	float m_ExpiresAt;        // 0 = never
+
+	// Store UTC day and second separately to avoid float precision loss on absolute timestamps.
+	static void UtcTime(out int utcDay, out int utcSecond)
+	{
+		int year, month, day, hour, minute, second;
+		GetYearMonthDayUTC(year, month, day);
+		GetHourMinuteSecondUTC(hour, minute, second);
+		int afterYear, afterMonth, afterDay;
+		GetYearMonthDayUTC(afterYear, afterMonth, afterDay);
+		if (afterDay != day)
+		{
+			year = afterYear;
+			month = afterMonth;
+			day = afterDay;
+			GetHourMinuteSecondUTC(hour, minute, second);
+		}
+		// Gregorian day number, with the leap day handled at the end of the year.
+		if (month <= 2)
+		{
+			year--;
+			month += 12;
+		}
+		utcDay = 365 * year + year / 4 - year / 100 + year / 400 + (153 * (month - 3) + 2) / 5 + day;
+		utcSecond = hour * 3600 + minute * 60 + second;
+	}
+
+	void SetExpiry(float minutes, float now)
+	{
+		ExpiresOnUtcDay = 0;
+		ExpiresAtUtcSecond = 0;
+		m_ExpiresAt = 0;
+		if (minutes <= 0)
+			return;
+		int utcDay, utcSecond;
+		UtcTime(utcDay, utcSecond);
+		float duration = minutes * 60;
+		int days = Math.Floor(duration / 86400);
+		int seconds = utcSecond + Math.Ceil(duration - days * 86400.0);
+		ExpiresOnUtcDay = utcDay + days + seconds / 86400;
+		ExpiresAtUtcSecond = seconds % 86400;
+		m_ExpiresAt = now + duration;
+	}
+
+	bool RestoreExpiry(float now, int utcDay, int utcSecond)
+	{
+		if (ExpiresOnUtcDay == 0)
+			return true;
+		float left = (ExpiresOnUtcDay - utcDay) * 86400.0 + ExpiresAtUtcSecond - utcSecond;
+		if (left <= 0)
+			return false;
+		m_ExpiresAt = now + left;
+		return true;
+	}
 
 	// 0..1: how far a fresh zone has grown
 	float GrowScale(float now)
@@ -210,13 +265,11 @@ class PsiZoneFile
 		string err;
 		if (FileExist(FILE))
 		{
-			if (!JsonFileLoader<PsiZoneFile>.LoadFile(FILE, f, err))
+			if (!JsonFileLoader<PsiZoneFile>.LoadFile(FILE, f, err) || !f || !f.Zones)
 			{
-				Print("[PsiZone] !!! zones.json is broken, no zones loaded: " + err);
-				f = new PsiZoneFile();
+				Print("[PsiZone] !!! zones.json could not be loaded; writes are blocked until a successful reload: " + err);
+				return null;
 			}
-			if (!f.Zones)
-				f.Zones = new array<ref PsiZoneData>();
 			return f;
 		}
 
@@ -259,11 +312,13 @@ class PsiZoneFile
 		return f.Zones.Count() > 0;
 	}
 
-	void Save()
+	bool Save()
 	{
 		string err;
-		if (!JsonFileLoader<PsiZoneFile>.SaveFile(FILE, this, err))
-			Print("[PsiZone] !!! zones.json not saved: " + err);
+		if (JsonFileLoader<PsiZoneFile>.SaveFile(FILE, this, err))
+			return true;
+		Print("[PsiZone] !!! zones.json not saved: " + err);
+		return false;
 	}
 };
 

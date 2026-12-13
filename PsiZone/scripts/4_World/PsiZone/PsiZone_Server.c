@@ -4,6 +4,7 @@ class PsiZone_PlayerState
 	float m_Level;
 	float m_NextPhantomAt;      // server time (seconds)
 	int m_ActivePhantoms;
+	int m_PhantomGeneration;
 	float m_HelmetWearAcc;      // fractional item damage not applied yet
 	float m_KoPhaseEnd;         // knockout cycle: when the current phase ends (0 = no cycle)
 	bool m_KoReleased;          // in the short awake phase
@@ -22,6 +23,7 @@ class PsiZone_Server
 	protected ref array<PsiPhantom_Zombie> m_Zombies = new array<PsiPhantom_Zombie>();
 	protected int m_NextZoneId = 1;
 	protected int m_NextPhantomId = 1;
+	protected int m_NextPhantomGeneration = 1;
 	protected float m_Now;                                   // seconds since the start
 	protected bool m_Running;
 
@@ -62,8 +64,12 @@ class PsiZone_Server
 	// ---------------------------------------------------------------- zones
 
 	// keepTemporary: /psi reload keeps the zones created by commands
-	protected void LoadZones(bool keepTemporary)
+	protected bool LoadZones(bool keepTemporary)
 	{
+		m_File = PsiZoneFile.Load();
+		if (!m_File)
+			return false;
+
 		array<ref PsiZoneData> temp = new array<ref PsiZoneData>();
 		if (keepTemporary)
 		{
@@ -74,10 +80,11 @@ class PsiZone_Server
 			}
 		}
 		m_Zones.Clear();
-		m_File = PsiZoneFile.Load();
+		int utcDay, utcSecond;
+		PsiZoneData.UtcTime(utcDay, utcSecond);
 		foreach (PsiZoneData z : m_File.Zones)
 		{
-			if (!z)
+			if (!z || !z.RestoreExpiry(m_Now, utcDay, utcSecond))
 				continue;
 			z.m_Id = m_NextZoneId++;
 			z.m_Temporary = false;
@@ -87,13 +94,14 @@ class PsiZone_Server
 		{
 			m_Zones.Insert(tz);
 		}
+		return true;
 	}
 
-	void Reload()
+	bool Reload()
 	{
 		float oldTick = m_Settings.TickSeconds;
 		m_Settings = PsiZoneSettings.Load();
-		LoadZones(true);
+		bool loaded = LoadZones(true);
 		if (oldTick != m_Settings.TickSeconds)
 		{
 			GetGame().GetCallQueue(CALL_CATEGORY_GAMEPLAY).Remove(Tick);
@@ -101,6 +109,7 @@ class PsiZone_Server
 		}
 		BroadcastConfig();
 		BroadcastZones();
+		return loaded;
 	}
 
 	array<ref PsiZoneData> GetZones()
@@ -126,11 +135,10 @@ class PsiZone_Server
 		z.m_Temporary = temporary;
 		z.m_BornAt = m_Now;
 		z.m_GrowSeconds = Math.Max(0, growSeconds);
-		if (minutes > 0)
-			z.m_ExpiresAt = m_Now + minutes * 60;
+		z.SetExpiry(minutes, m_Now);
 		m_Zones.Insert(z);
-		if (!temporary)
-			SaveZones();
+		if (!temporary && !SaveZones())
+			z.m_Temporary = true;
 		Log("zone added: " + z.Describe(m_Now));
 		BroadcastZones();
 		return z;
@@ -151,12 +159,24 @@ class PsiZone_Server
 	}
 
 	// a temporary zone becomes persistent (written to zones.json); its timer is dropped
-	void MakePersistent(PsiZoneData z)
+	bool MakePersistent(PsiZoneData z)
 	{
+		bool wasTemporary = z.m_Temporary;
+		float expiresAt = z.m_ExpiresAt;
+		int expiresOnUtcDay = z.ExpiresOnUtcDay;
+		int expiresAtUtcSecond = z.ExpiresAtUtcSecond;
 		z.m_Temporary = false;
-		z.m_ExpiresAt = 0;
-		SaveZones();
+		z.SetExpiry(0, m_Now);
+		if (!SaveZones())
+		{
+			z.m_Temporary = wasTemporary;
+			z.m_ExpiresAt = expiresAt;
+			z.ExpiresOnUtcDay = expiresOnUtcDay;
+			z.ExpiresAtUtcSecond = expiresAtUtcSecond;
+			return false;
+		}
 		BroadcastZones();
+		return true;
 	}
 
 	// call after changing fields of a zone
@@ -167,15 +187,20 @@ class PsiZone_Server
 		BroadcastZones();
 	}
 
-	protected void SaveZones()
+	protected bool SaveZones()
 	{
+		if (!m_File)
+		{
+			Print("[PsiZone] !!! zones.json not saved: reload a valid file first");
+			return false;
+		}
 		m_File.Zones.Clear();
 		foreach (PsiZoneData z : m_Zones)
 		{
 			if (!z.m_Temporary)
 				m_File.Zones.Insert(z);
 		}
-		m_File.Save();
+		return m_File.Save();
 	}
 
 	// by id ("3", "#3"), by name (case-insensitive, may be partial) or "near" = the closest to pos
@@ -257,6 +282,7 @@ class PsiZone_Server
 		if (!create)
 			return null;
 		s = new PsiZone_PlayerState();
+		s.m_PhantomGeneration = m_NextPhantomGeneration++;
 		s.m_NextPhantomAt = m_Now + m_Settings.PhantomIntervalMax * 0.5;
 		m_States.Insert(id, s);
 		return s;
@@ -290,7 +316,7 @@ class PsiZone_Server
 		PsiZone_PlayerState s;
 		if (!m_States.Find(uid, s))
 			return;
-		s.m_ActivePhantoms = 0;
+		ClearPhantoms(p, s);
 		if (!m_Settings.KeepLevelOnReconnect)
 			m_States.Remove(uid);
 	}
@@ -306,7 +332,7 @@ class PsiZone_Server
 		PsiZone_PlayerState s = State(p);
 		if (s)
 		{
-			s.m_ActivePhantoms = 0;
+			ClearPhantoms(p, s);
 			p.PsiZone_SetState(s.m_Level, 0, 0);
 		}
 	}
@@ -361,17 +387,11 @@ class PsiZone_Server
 		}
 	}
 
-	protected void TickPlayer(PlayerBase p, float dt)
+	protected void PlayerField(vector pos, out float field, out float strength, out bool phantomZone)
 	{
-		PsiZone_PlayerState s = State(p);
-		if (!s)
-			return;
-
-		// the strongest zone at the player
-		vector pos = p.GetPosition();
-		float field = 0;
-		float strength = 0;
-		bool phantomZone = false;
+		field = 0;
+		strength = 0;
+		phantomZone = false;
 		foreach (PsiZoneData z : m_Zones)
 		{
 			float f = z.FieldAt(pos, m_Now, m_Settings.EdgeFade);
@@ -386,6 +406,17 @@ class PsiZone_Server
 			if (z.Phantoms)
 				phantomZone = true;
 		}
+	}
+
+	protected void TickPlayer(PlayerBase p, float dt)
+	{
+		PsiZone_PlayerState s = State(p);
+		if (!s)
+			return;
+
+		float field, strength;
+		bool phantomZone;
+		PlayerField(p.GetPosition(), field, strength, phantomZone);
 
 		// protection
 		int flags = 0;
@@ -618,7 +649,7 @@ class PsiZone_Server
 			float delay = i * Math.RandomFloatInclusive(0.4, 1.5);
 			if (m_Settings.PhantomMode == 1)
 			{
-				GetGame().GetCallQueue(CALL_CATEGORY_GAMEPLAY).CallLater(SpawnZombie, delay * 1000, false, p, angle, dist);
+				GetGame().GetCallQueue(CALL_CATEGORY_GAMEPLAY).CallLater(SpawnZombie, delay * 1000, false, p, s.m_PhantomGeneration, angle, dist);
 				s.m_ActivePhantoms++;
 				continue;
 			}
@@ -627,14 +658,34 @@ class PsiZone_Server
 			int id = m_NextPhantomId++;
 
 			s.m_ActivePhantoms++;
-			GetGame().GetCallQueue(CALL_CATEGORY_GAMEPLAY).CallLater(SendPhantom, delay * 1000, false, p, id, model, angle, dist, travel);
-			GetGame().GetCallQueue(CALL_CATEGORY_GAMEPLAY).CallLater(PhantomArrived, (delay + travel) * 1000, false, p, id);
+			GetGame().GetCallQueue(CALL_CATEGORY_GAMEPLAY).CallLater(SendPhantom, delay * 1000, false, p, s.m_PhantomGeneration, id, model, angle, dist, travel);
+			GetGame().GetCallQueue(CALL_CATEGORY_GAMEPLAY).CallLater(PhantomArrived, (delay + travel) * 1000, false, p, s.m_PhantomGeneration, id);
 		}
 	}
 
-	protected void SendPhantom(PlayerBase p, int id, int model, float angle, float dist, float travel)
+	protected PsiZone_PlayerState PendingPhantom(PlayerBase p, int generation)
 	{
 		if (!p || !p.IsAlive() || !p.GetIdentity())
+			return null;
+		PsiZone_PlayerState s = State(p, false);
+		if (!s || s.m_PhantomGeneration != generation)
+			return null;
+
+		float field, strength, wear;
+		bool phantomZone;
+		PlayerField(p.GetPosition(), field, strength, phantomZone);
+		EntityAI gear = ProtectionItem(p, wear);
+		bool fullyProtected = gear && m_Settings.GetProtection(gear, wear) >= 1;
+		if (m_Settings.PhantomsEnabled && phantomZone && strength > 0 && s.m_Level >= m_Settings.PhantomMinLevel && !p.PsiZone_HasTablets() && !fullyProtected)
+			return s;
+
+		ClearPhantoms(p, s);
+		return null;
+	}
+
+	protected void SendPhantom(PlayerBase p, int generation, int id, int model, float angle, float dist, float travel)
+	{
+		if (!PendingPhantom(p, generation))
 			return;
 		ScriptRPC rpc = PsiZoneUtil.Begin(PsiZoneMsg.PHANTOM);
 		rpc.Write(id);
@@ -646,11 +697,9 @@ class PsiZone_Server
 	}
 
 	// the server decides the hit: the client only draws the phantom so that it arrives at the same moment
-	protected void PhantomArrived(PlayerBase p, int id)
+	protected void PhantomArrived(PlayerBase p, int generation, int id)
 	{
-		if (!p || !p.GetIdentity())
-			return;
-		PsiZone_PlayerState s = State(p, false);
+		PsiZone_PlayerState s = PendingPhantom(p, generation);
 		if (!s)
 			return;
 		if (s.m_ActivePhantoms > 0)
@@ -684,15 +733,11 @@ class PsiZone_Server
 
 	// ---------------------------------------------------------------- phantom zombies (PhantomMode 1)
 
-	protected void SpawnZombie(PlayerBase p, float angle, float dist)
+	protected void SpawnZombie(PlayerBase p, int generation, float angle, float dist)
 	{
-		PsiZone_PlayerState s = State(p, false);
-		if (!p || !p.IsAlive() || !p.GetIdentity() || !s)
-		{
-			if (s && s.m_ActivePhantoms > 0)
-				s.m_ActivePhantoms--;
+		PsiZone_PlayerState s = PendingPhantom(p, generation);
+		if (!s)
 			return;
-		}
 
 		string cls = "PsiPhantom_Mummy";
 		if (m_Settings.PhantomZombies && m_Settings.PhantomZombies.Count() > 0)
@@ -773,7 +818,10 @@ class PsiZone_Server
 				z.PsiVanish(false);
 		}
 		if (s)
+		{
 			s.m_ActivePhantoms = 0;
+			s.m_PhantomGeneration = m_NextPhantomGeneration++;
+		}
 		if (!p || !p.GetIdentity())
 			return;
 		ScriptRPC rpc = PsiZoneUtil.Begin(PsiZoneMsg.PHANTOMS_CLEAR);
