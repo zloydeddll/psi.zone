@@ -179,3 +179,12 @@
 |---|---|
 | `source/gen_brain.py` | рисует иконку мозга (`PsiZone/data/psi_brain_*_ca.png`), превью в `source/preview/` |
 | `source/gen_sounds.py` | синтезирует сердцебиение (`PsiZone/data/sounds/psi_heartbeat.ogg`, нужен ffmpeg). Шёпот и звуки фантома — ванильные звуки игры |
+
+## Команда проекта
+
+<img src=".github/alex-avatar.png" width="56" alt="Аватар Alex: синий робот" align="left">
+
+**[ZloyDed.dll](https://github.com/zloydeddll)** — владелец проекта.  
+**Alex** — ИИ-помощник OpenAI.
+
+<br clear="all">
